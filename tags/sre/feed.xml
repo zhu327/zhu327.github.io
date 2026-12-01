@@ -6,10 +6,33 @@
     <description>Recent content in Sre on </description>
     <generator>Hugo -- gohugo.io</generator>
     <language>zh-cn</language>
-    <lastBuildDate>Wed, 27 May 2026 09:16:00 +0800</lastBuildDate>
+    <lastBuildDate>Tue, 01 Dec 2026 10:55:52 +0800</lastBuildDate>
     
 	<atom:link href="https://zhu327.github.io/tags/sre/feed.xml" rel="self" type="application/rss+xml" />
     
+    
+    <item>
+      <title>SRE智能客服机器人工程实践</title>
+      <link>https://zhu327.github.io/2026/12/01/sre%E6%99%BA%E8%83%BD%E5%AE%A2%E6%9C%8D%E6%9C%BA%E5%99%A8%E4%BA%BA%E5%B7%A5%E7%A8%8B%E5%AE%9E%E8%B7%B5/</link>
+      <pubDate>Tue, 01 Dec 2026 10:55:52 +0800</pubDate>
+      
+      <guid>https://zhu327.github.io/2026/12/01/sre%E6%99%BA%E8%83%BD%E5%AE%A2%E6%9C%8D%E6%9C%BA%E5%99%A8%E4%BA%BA%E5%B7%A5%E7%A8%8B%E5%AE%9E%E8%B7%B5/</guid>
+      <description>&lt;p&gt;我们团队维护着公司的 SRE 平台，平时除了系统建设，很大一块精力都被日常的值班咨询和工单给占用了。研发同学在使用容器、网关、数据库或者发版流水线的时候，只要遇到报错或者搞不清流程，就会在办公 IM 里找 SRE 提问，或者直接提工单。&lt;/p&gt;
+
+&lt;p&gt;其实这里面相当一部分问题，要么在文档里有现成答案，要么去平台里查一下实例状态、看一眼监控日志就能定位；但因为入口散落在各个系统里，最后还是变成了人工答疑。&lt;/p&gt;
+
+&lt;p&gt;为了把值班同学从这种高频重复的咨询里解放出来，我们开始做 &lt;strong&gt;SRE Copilot&lt;/strong&gt;——定位很明确，就是一个跑在办公 IM 里的 &lt;strong&gt;SRE 智能客服与排障机器人&lt;/strong&gt;。平时研发同学在群里 &lt;code&gt;@&lt;/code&gt; 它或者直接私聊提问，它会先去查我们整理好的 SRE 知识库，同时调用只读工具去拉取线上的应用状态、日志和监控指标，直接给出解答或排查结论；如果确实解决不了，再由用户一键转成人工工单，并把前面的排查上下文自动带过去。&lt;/p&gt;
+
+&lt;p&gt;在之前的文章里，我已经写过怎么用 LLM Wiki 把 7000 多个历史工单和散落的云文档整理成知识库，也写过怎么结合 &lt;code&gt;srecli&lt;/code&gt; 封装排障 Skill。当时这几块能力在本地跑通以后，我以为剩下的无非就是接一下 IM 的消息收发接口，很快就能交付上线了。&lt;/p&gt;
+
+&lt;p&gt;结果真正把这个客服机器人放到线上跑起来之后，才发现自己想简单了。&lt;/p&gt;
+
+&lt;p&gt;本地验证的时候，重点是“模型能不能把问题答对”；但真正在 IM 里作为一个 7x24 小时的客服机器人对外服务时，每天要面对高并发检索、长对话串台、工具死循环、接口超时和容器发版重启。我越来越明显地感觉到：&lt;strong&gt;做到最后，大模型本身反而成了最省心的那部分，真正决定这个机器人能不能稳定服役的，还是以前做后端、做测试时最熟悉的那堆工程细节。&lt;/strong&gt;&lt;/p&gt;
+
+&lt;p&gt;LLM Wiki 的知识整理过程之前已经写过了，这篇就不重复了，主要记录一下在做这个 SRE 客服机器人的过程中，我们在工程上补齐的几块核心设计。&lt;/p&gt;
+
+&lt;p&gt;&lt;/p&gt;</description>
+    </item>
     
     <item>
       <title>用LLM Wiki构建SRE知识库</title>

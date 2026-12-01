@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="zh-CN" lang="zh-CN">
+
+  <head>
+  <link href="http://gmpg.org/xfn/11" rel="profile">
+  <meta http-equiv="content-type" content="text/html; charset=utf-8">
+
+  
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+  <title>
+    
+      SRE智能客服机器人工程实践 &middot; 跬步
+    
+  </title>
+
+  
+  <link rel="stylesheet" href="https://zhu327.github.io/css/poole.css">
+  <link rel="stylesheet" href="https://zhu327.github.io/css/syntax.css">
+  <link rel="stylesheet" href="https://zhu327.github.io/css/lanyon.css">
+
+  
+  <link rel="apple-touch-icon-precomposed" sizes="144x144" href="https://zhu327.github.io/assets/apple-touch-icon-144-precomposed.png">
+  <link rel="shortcut icon" href="https://zhu327.github.io/assets/favicon.ico">
+
+  
+  <link rel="alternate" type="application/rss+xml" title="RSS" href="https://zhu327.github.io/feed.xml">
+</head>
+
+
+  <body class="theme-base-0d">
+
+    
+<input type="checkbox" class="sidebar-checkbox" id="sidebar-checkbox">
+
+
+<div class="sidebar" id="sidebar">
+  <div class="sidebar-item">
+    <p>My notes and thoughts.</p>
+  </div>
+
+  <nav class="sidebar-nav">
+    <a class="sidebar-nav-item " href="https://zhu327.github.io/">Home</a>
+    <a class="sidebar-nav-item " href="https://zhu327.github.io/post">Posts</a>
+    <a class="sidebar-nav-item " href="https://zhu327.github.io/tags">Tags</a>
+
+    
+        <a class="sidebar-nav-item " href="https://zhu327.github.io/about/">About</a>
+
+    <a class="sidebar-nav-item" href="https://github.com/zhu327" target="_blank">GitHub</a>
+  </nav>
+
+  <div class="sidebar-item">
+    <p>&copy; 2026. All rights reserved.</p>
+  </div>
+</div>
+
+
+    
+    <div class="wrap">
+      <div class="masthead">
+        <div class="container">
+          <h3 class="masthead-title">
+            <a href="https://zhu327.github.io/" title="Home">跬步</a>
+            <small>On Coding</small>
+          </h3>
+        </div>
+      </div>
+
+      <div class="container content">
+
+
+<div class="post">
+  <h1 class="post-title">SRE智能客服机器人工程实践</h1>
+  <span class="post-date">Dec 1 2026</span>
+  <p>我们团队维护着公司的 SRE 平台，平时除了系统建设，很大一块精力都被日常的值班咨询和工单给占用了。研发同学在使用容器、网关、数据库或者发版流水线的时候，只要遇到报错或者搞不清流程，就会在办公 IM 里找 SRE 提问，或者直接提工单。</p>
+
+<p>其实这里面相当一部分问题，要么在文档里有现成答案，要么去平台里查一下实例状态、看一眼监控日志就能定位；但因为入口散落在各个系统里，最后还是变成了人工答疑。</p>
+
+<p>为了把值班同学从这种高频重复的咨询里解放出来，我们开始做 <strong>SRE Copilot</strong>——定位很明确，就是一个跑在办公 IM 里的 <strong>SRE 智能客服与排障机器人</strong>。平时研发同学在群里 <code>@</code> 它或者直接私聊提问，它会先去查我们整理好的 SRE 知识库，同时调用只读工具去拉取线上的应用状态、日志和监控指标，直接给出解答或排查结论；如果确实解决不了，再由用户一键转成人工工单，并把前面的排查上下文自动带过去。</p>
+
+<p>在之前的文章里，我已经写过怎么用 LLM Wiki 把 7000 多个历史工单和散落的云文档整理成知识库，也写过怎么结合 <code>srecli</code> 封装排障 Skill。当时这几块能力在本地跑通以后，我以为剩下的无非就是接一下 IM 的消息收发接口，很快就能交付上线了。</p>
+
+<p>结果真正把这个客服机器人放到线上跑起来之后，才发现自己想简单了。</p>
+
+<p>本地验证的时候，重点是“模型能不能把问题答对”；但真正在 IM 里作为一个 7x24 小时的客服机器人对外服务时，每天要面对高并发检索、长对话串台、工具死循环、接口超时和容器发版重启。我越来越明显地感觉到：<strong>做到最后，大模型本身反而成了最省心的那部分，真正决定这个机器人能不能稳定服役的，还是以前做后端、做测试时最熟悉的那堆工程细节。</strong></p>
+
+<p>LLM Wiki 的知识整理过程之前已经写过了，这篇就不重复了，主要记录一下在做这个 SRE 客服机器人的过程中，我们在工程上补齐的几块核心设计。</p>
+
+<p></p>
+
+<h3 id="给-wiki-补个-sqlite-索引">给 Wiki 补个 SQLite 索引</h3>
+
+<p>上一篇写 LLM Wiki 的时候，我的做法是直接让模型先读 <code>index.md</code> 目录，定位到相关页面后，再去读对应的 Markdown 原文。</p>
+
+<p>这个做法在只有几十篇核心整理页的时候非常好用，简单直接。但随着客服机器人覆盖的场景变多，我们把几百篇原始技术文章、还有几千条脱敏后的历史工单摘要也加了进来，再让模型每次靠读一个目录文件去定位就不现实了。而且线上除了走模型问答，用户还可以直接敲 <code>/wiki</code> 命令搜某个报错关键词，这种高频查询不可能每次去遍历磁盘文件。</p>
+
+<p>要不要为了这个去搭一套向量数据库？我想了想，还是放弃了。</p>
+
+<p>运维客服场景下的检索词往往非常具体，比如 <code>preStop</code>、<code>CrashLoopBackOff</code>、某个网关插件名或者具体的错误码。在这种场景下，词法匹配（BM25）加上文档结构权重，其实比 Embedding 向量召回更可控——用户搜不出来的时候，我能清楚地知道是分词问题还是权重问题，而不是对着一堆向量干瞪眼。再加上我实在不想为了几百上千篇文档去额外维护一套 Elasticsearch 或 Milvus，越简单越容易维护。</p>
+
+<p>最后我直接用了 Node.js 22 内置的 <code>node:sqlite</code>，在本地构建了一个单文件的 SQLite 倒排索引。</p>
+
+<p>表结构很简单，核心就是 <code>docs</code>（文档元数据）、<code>chunks</code>（按 Markdown 标题切出来的文本块）、<code>links</code>（页面之间的引用关系），再加上一张存词频的 <code>postings</code> 表：</p>
+<div class="highlight"><pre class="chroma"><code class="language-sql" data-lang="sql"><span class="k">CREATE</span> <span class="k">TABLE</span> <span class="n">postings</span> <span class="p">(</span>
+    <span class="n">term</span> <span class="nb">TEXT</span> <span class="k">NOT</span> <span class="k">NULL</span><span class="p">,</span>
+    <span class="n">chunk_id</span> <span class="nb">INTEGER</span> <span class="k">NOT</span> <span class="k">NULL</span><span class="p">,</span>
+    <span class="n">tf</span> <span class="nb">INTEGER</span> <span class="k">NOT</span> <span class="k">NULL</span><span class="p">,</span>
+    <span class="k">PRIMARY</span> <span class="k">KEY</span> <span class="p">(</span><span class="n">term</span><span class="p">,</span> <span class="n">chunk_id</span><span class="p">)</span>
+<span class="p">)</span> <span class="k">WITHOUT</span> <span class="n">ROWID</span><span class="p">;</span>
+
+<span class="k">CREATE</span> <span class="k">INDEX</span> <span class="k">IF</span> <span class="k">NOT</span> <span class="k">EXISTS</span> <span class="n">chunks_doc</span> <span class="k">ON</span> <span class="n">chunks</span><span class="p">(</span><span class="n">doc_id</span><span class="p">);</span>
+<span class="k">CREATE</span> <span class="k">INDEX</span> <span class="k">IF</span> <span class="k">NOT</span> <span class="k">EXISTS</span> <span class="n">docs_cluster</span> <span class="k">ON</span> <span class="n">docs</span><span class="p">(</span><span class="n">cluster_key</span><span class="p">);</span></code></pre></div>
+<p>围绕这个 SQLite 索引，工程上主要做了四件事：</p>
+
+<ol>
+<li><strong><code>WITHOUT ROWID</code> 的复合主键</strong>：中文按相邻两个汉字切 bigram（比如“连接池”切成“连接”、“接池”），英文和数字按词切。目前大概 500 多篇文档、1.1 万个文本块，算下来 <code>postings</code> 表里有将近 95 万行记录。因为查询时永远是按 <code>term</code> 查 <code>chunk_id</code>，所以我把 <code>(term, chunk_id)</code> 设成了复合主键，并加上了 <code>WITHOUT ROWID</code>。这样整张表本身就是一棵按词元紧凑排列的 B-Tree，查词的时候顺着主键范围扫就行，省空间，也少了一次主键回表。</li>
+<li><strong>消除 N+1 查询</strong>：最早一版写完时，先从倒排表算出前 800 个候选块，再去查每个块属于哪篇文档、权重是多少，导致一次搜索会触发上千次 SQLite 点查。后来我算了一下，<code>docs</code> 和 <code>chunks</code> 的元数据去掉正文后一共也就几兆，干脆在打开索引时一次性加载到内存的 <code>Map</code> 里，高频词的倒排行再加一层简单的 LRU 缓存。等算完分排好序，最后只用一条 <code>WHERE id IN (...)</code> 批量把前几名文本块的正文捞出来生成摘要，一次查询基本就是几毫秒。</li>
+<li><strong>长短文分栏（Two-List）</strong>：这是机器人上线跑了一阵子才发现的问题。一篇原始工单可能有两千多字，而我们提炼出来的标准排障 Runbook 可能只有两百字。如果放在同一个池子里算 BM25，长文章很容易靠词频把短小的整理页挤下去。后来我把检索结果拆成了两栏：一栏排“整理页”（看标准流程），一栏排“原文和历史工单”（看具体案例和证据），两边独立排序，互不抢位置。另外，AI 自动从工单提炼出来、还没经过人工复核的页面，打分时会默认乘一个 <code>0.85</code> 的系数，避免未验证的内容排在人工文档前面。</li>
+<li><strong>临时文件原子替换</strong>：线上有定时任务会把新审核通过的知识同步进 Wiki 并重建索引。如果直接在原 SQLite 文件上改，正在处理用户提问的 Worker 可能会读到半截数据。现在的做法是构建时先加文件锁，在同目录建一个 <code>.tmp</code> 临时库（增量更新时通过文件 SHA-256 跳过未修改的文档），全部写完并 <code>VACUUM</code> 成功后，再通过 <code>rename</code> 原子替换正式文件。Worker 侧通过对比文件的 <code>mtime</code> 和大小感知变化，自动重开只读句柄。</li>
+</ol>
+
+<p>不需要额外部署存储服务，一个几兆的 SQLite 文件跟着镜像走，维护成本几乎为零。</p>
+
+<h3 id="120-多个工具怎么管-混合暴露与运行时护栏">120 多个工具怎么管：混合暴露与运行时护栏</h3>
+
+<p>作为一个 SRE 客服机器人，光会背文档是不够的，用户丢过来一个应用链接或者报错，它得自己去查现场数据。我们把 <code>srecli</code> 的 93 条只读命令、28 个只读 MCP 工具（国内/海外 Prometheus、云日志、资源归属），再加上 3 个 Wiki 工具全部接了进来，加起来有 120 多个工具。</p>
+
+<p>工具一多，马上就遇到两个问题：<strong>第一，怎么把工具给模型最省 Token 且不容易选错？第二，模型在调工具时陷入死循环怎么办？</strong></p>
+
+<p>如果把 120 多个工具的 JSON Schema 全塞进每次请求里，光工具定义就要占掉一大截上下文，既费钱又容易分散模型的注意力。反过来，如果只给模型一个写 JS 脚本的 <code>codemode</code> 沙箱，那哪怕帮用户查一个最简单的应用详情，它也得先搜索工具再写代码执行，响应太慢，稳定性也差。</p>
+
+<p>最后我们定下来的是 <strong>Hybrid（混合暴露）</strong> 方案：</p>
+
+<ul>
+<li><strong>直挂 20 个高频工具</strong>：3 个 Wiki 工具 + 17 个排障最常用的工具；</li>
+<li><strong>1 个 <code>tool_search</code></strong>：剩下的 104 个长尾工具默认不挂进上下文（deferred），模型需要时用关键词检索，再动态加载到当前会话；</li>
+<li><strong>1 个 <code>codemode</code></strong>：只有遇到多步组合查询、批量对比这类场景时，才让模型写脚本处理。</li>
+</ul>
+
+<p>那 17 个直挂工具也不是拍脑袋定的，而是拉了线上一段时间的运行日志统计出来的。前 20 个工具占了全站 84% 以上的调用量。比如查 Prometheus 的 <code>execute_query</code> 原本放在长尾里，统计发现它占了长尾调用量的 42%，就直接提到了直挂列表；而原本直挂的“工单列表查询”，线上一次都没被调过，Schema 却占了直挂总体积的 13%，就被移回了长尾。</p>
+
+<p>但工具选对了还不够，<strong>不能指望靠写 Prompt 来管住模型的工具调用行为。</strong></p>
+
+<p>我们在 System Prompt 里明确写了“同一个工具最多调用 3 次，报错后不要盲目猜测参数重试”。但看线上审计日志时，还是抓到了不少反例：</p>
+
+<ul>
+<li>帮用户查负载均衡路由时，<code>klb route get</code> 返回不存在，模型在同一轮里自己编了 16 个不同的路由名，连着调了 16 次；</li>
+<li>查 DNS 记录时，接口已经返回“权限不足”了，模型还是换了 6 组参数继续调同一个工具。</li>
+</ul>
+
+<p>做过测试和后端的人都知道，写在自然语言里的约定只能防君子，真正兜底还是要在代码里加硬限制。于是我们在运行时的 Hook 里加了一层 <code>SreRunScope</code> 预算控制：</p>
+
+<ol>
+<li><strong>硬预算限制</strong>：单轮总工具调用次数、单轮 <code>srecli</code> 子进程数、最大并发子进程数（防止模型在脚本里并发发请求把后端打挂）、单轮 60 秒超时时间，全部在代码层卡死。</li>
+<li><strong>重复调用拦截</strong>：记录 <code>工具名 + 参数 Hash</code>。同一轮里完全相同的参数调第二次，直接拦截并提示它复用上一次的结果（如果是超时或 5xx 失败，释放时清除记录，允许重试一次）。</li>
+<li><strong>权限错误立即停用</strong>：只要工具返回权限不足，该工具在本轮直接禁用。换参数不可能解决权限问题，直接让模型按“缺少权限”给用户返回结论和申请指引。</li>
+<li><strong>连续失败停用</strong>：同一个工具连续失败 2 次（比如连续两次猜的 ID 都不存在），本轮不再放行该工具，并把最后一次报错回传给模型，逼它先去调 <code>list</code> 查列表或向用户确认，而不是继续盲猜。</li>
+</ol>
+
+<p>顺便提一个和成本有关的细节：<strong>System Prompt 保持纯静态。</strong></p>
+
+<p>很多人习惯把当前时间、会话 ID 等动态信息拼在 System Prompt 里，这会导致大模型网关的 Prompt Cache 每次都失效。我们的做法是 System Prompt 的章节顺序固定、内容完全静态；所有和当前轮次相关的动态信息（比如当前时间、从用户链接里解析出的实例 ID），统一追加在<strong>用户消息的末尾</strong>。这样长上下文的 Cache 命中率能稳定保持在 90% 以上。</p>
+
+<h3 id="上下文不只是太长-还容易-串台">上下文不只是太长，还容易“串台”</h3>
+
+<p>在之前的文章里我聊过 Context Engineering，当时的重点是怎么压缩历史工具输出、怎么省 Token。在 SRE Copilot 里，这套裁剪机制依然保留着：单条工具结果上限 12,000 字符，只保留最近 3 条完整输出，更早的工具输出全部压缩到 1,000 字符以内；用户发来的报错截图则统一按固定的 2,000 Token 估算，避免直接按 Base64 字符串长度计算把预算撑爆。</p>
+
+<p>但在客服机器人的实际使用场景下，比“上下文太长”更常见的问题其实是<strong>上下文串台</strong>。</p>
+
+<p>在办公 IM 里，研发同学和机器人的私聊窗口是长期存在的。比如一个同学周一找机器人查过一次“Redis 连接数告警”，问题解决了；到了周四，他在同一个私聊窗口里又发了一句：“帮我看下这个应用为什么一直在重启？”</p>
+
+<p>如果底层一直复用同一个会话，模型看到前面有一堆 Redis 相关的结论，很容易把周四的容器重启和周一的 Redis 问题扯到一起。更麻烦的是，如果周四这个问题机器人没解决，用户点了回答卡片上的“转人工”，系统如果只是简单按时间窗去抓最近 N 条消息生成工单，就会把周一聊 Redis 的对话也混进新工单里，接单的值班同学看了绝对一头雾水。</p>
+
+<p>为了解决这个问题，我们在会话绑定之上加了一层 <strong><code>segment</code>（话题切段，也可以理解为一个 Episode / 一次独立咨询）</strong>：</p>
+
+<ul>
+<li>用户主动发 <code>/new</code>，或者距离上一轮对话空闲超过阈值；</li>
+<li>群聊里每次新的 <code>@机器人</code> 提问（除非当前还有正在跑的任务，或者明确引用了机器人的回复）；</li>
+<li>用户本轮发出的平台链接、实例 ID 与上一轮的目标明显不同，或者词面完全没有交集。</li>
+</ul>
+
+<p>满足这些条件时，系统会自动触发切段（Rotate）：归档旧的会话绑定，新开一个底层会话，旧话题的正文和结论不再带入新会话。</p>
+
+<p>为了防止用户偶尔说一句“还是刚才那个问题”导致完全断片，新话题的第一轮只会在上下文里注入一行很短的边界提示：</p>
+
+<blockquote>
+<p><code>[话题切换] 用户已开始一个新话题。上一话题「xxx」已结束，其正文没有带入本会话。除非用户在本轮明确引用，否则不要把它当作当前问题的上下文。</code></p>
+</blockquote>
+
+<p>当用户点击卡片上的“转人工”时，系统也只按当前 <code>segment_id</code> 且限定在触发该卡片的 <code>run_id</code> 之前捞取问答记录。这样机器人排查时不会串台，转人工生成的工单上下文也是干净的。</p>
+
+<h3 id="处理分布式环境下的-未知-lease-与-outbox-的-uncertain-态">处理分布式环境下的“未知”：Lease 与 Outbox 的 <code>uncertain</code> 态</h3>
+
+<p>如果只是在本地跑脚本，收发消息就是一个同步函数调用：收到问题 -&gt; 调模型 -&gt; 发回复。</p>
+
+<p>但线上客服机器人不能这么写：IM 平台的 Webhook 几秒不返回就会重推，而机器人做一次深度排障可能要二三十秒；多副本部署时可能同时抢到同一条消息；容器发版或异常退出更是常态。</p>
+
+<p>所以底层我们用 MySQL 做了一套异步状态机：</p>
+
+<ol>
+<li>Gateway 收到回调只负责验签、解密，往 <code>im_event</code> 表里幂等插入一条记录，立刻返回 200；</li>
+<li>Worker 通过 <code>FOR UPDATE SKIP LOCKED</code> 抢任务，在 <code>sre_run</code> 表上加租约（Lease）和递增的世代号（Fence），执行过程中每 30 秒续租一次；写回结果时必须校验 <code>lease_owner + lease_fence</code>，防止过期 Worker 醒来后覆盖新结果；</li>
+<li>如果机器人正在排查的过程中，用户又追发了一条补充信息（比如补发了一张截图或报错日志），系统不会再起第二个并发 Run，而是创建一个 <code>waiting_input</code> 的子记录，通过 <code>steer</code> 把补充信息并入当前正在执行的流里，等父任务跑完一起回复；</li>
+<li>算出的答案先写入 <code>outbound_message</code> 发件箱，再由发送循环按限速规则和分片顺序调用 IM 接口。</li>
+</ol>
+
+<p>这套流程跑顺之后，我们遇到了一个无法靠简单重试解决的问题：</p>
+
+<p><strong>Worker 调 IM 接口给用户发回复时，如果遇到了客户端超时，或者刚好在等响应的瞬间进程重启了——这条消息，到底发出去没有？</strong></p>
+
+<p>实际上我们无法知道。因为外部 IM 的发送接口不支持传幂等 Key，也没有“按请求 ID 查询是否发送成功”的接口。</p>
+
+<p>这时候无论怎么选都有问题：</p>
+
+<ul>
+<li>如果默认当成失败去自动重试：万一刚才那次请求 IM 服务端已经收到了，用户就会收到两条重复的长篇回复；如果是卡片消息重试时触发了纯文本降级，用户就会收到一张卡片加一段重复的文本。</li>
+<li>如果默认当成成功：万一刚才真的没发出去，用户的这次提问就彻底石沉大海了。</li>
+</ul>
+
+<p>既然在没有下游幂等支持的情况下，端到端的“恰好一次（Exactly-once）”根本不存在，那就不应该让代码在那里瞎猜。我们在发件箱的状态机里专门加了一个 <strong><code>uncertain</code>（投递未知）</strong> 状态：</p>
+
+<ul>
+<li>遇到 429 限流、5xx 错误、或者 <code>ECONNREFUSED</code>（连接都没建立），说明消息<strong>确定没发出去</strong>，正常走退避重试；</li>
+<li>遇到 400、401、403，说明请求本身有问题，直接标为 <code>dead</code> 死信；</li>
+<li>遇到请求超时、写出后 <code>ECONNRESET</code>、或者 Worker 领走任务后失联导致租约过期，统一标为 <strong><code>uncertain</code></strong>。</li>
+</ul>
+
+<p>进入 <code>uncertain</code> 之后：</p>
+
+<ol>
+<li>常规的发送循环不会再自动重发这条消息；</li>
+<li>如果这是一条被拆成多段的长回复，后续分片（<code>part_index &gt; 当前片</code>）会被一起挂起，避免前半截没到、后半截先发出去；</li>
+<li>卡片消息在 <code>uncertain</code> 状态下不会触发纯文本降级；</li>
+<li>监控和后台管理页面直接暴露出 <code>uncertain</code> 记录，由运维人员确认是否重投，或者根据环境配置（<code>hold</code> 或 <code>resend</code>）决定策略。</li>
+</ol>
+
+<p>这种“不确定时就诚实记录下来，把副作用交给确定性机制”的思路，也用在了另外两个地方：</p>
+
+<p>一是群聊的介入判断（Engagement Judge）。对于群里没 <code>@</code> 机器人的消息，我们会用一个轻量模型判断是不是在求助。以前小模型如果超时或者当天预算用完了，代码直接当成“不介入”静默跳过，监控上完全看不出来。后来我们把 <code>unavailable</code> 单独拎出来，一旦小模型不可用，就退回到确定性的故障关键词匹配，并把降级原因记入审计表。</p>
+
+<p>二是转人工建工单。早期我们给模型挂过一个自动建工单的工具，结果发现模型很难把握建单的时机，有时用户只是随口一问它就把单建了。后来我们干脆把这个工具删了，模型所有操作严格限制在只读范围内；私聊回复统一发交互卡片，只有用户自己点击卡片上的“转人工”、在确认页核对完上下文并点提交，系统才会真正去创建工单，同时拉起工单协作会话。把有副作用的动作交还给用户确认，省去了大量防误触的逻辑。</p>
+
+<p>写完这套租约和状态机后，我还专门写了个 <code>kill-injection</code> 的测试脚本：拉起真实的本地子进程跑任务，在它刚好持有数据库锁、或者正在流式接收模型输出的瞬间，父进程直接用 <code>SIGKILL (-9)</code> 把子进程杀掉，再跑一遍 Reconciler，检查租约有没有回收、答案有没有补发、会不会产生半截的幽灵消息。把这个脚本跑绿，心里才算真正踏实。</p>
+
+<h3 id="总结">总结</h3>
+
+<p>到后面，为了持续优化这个客服机器人的回答质量，我们还补了一套每日复盘的脚本：把每天未解决或回答效果不好的会话拉出来做确定性归因——到底是没搜 Wiki、搜了但零命中（<code>search_miss</code>）、搜到了但没调 <code>wiki_read</code> 读原文（<code>wiki_not_read</code>），还是读了原文没标引用（<code>citation_missing</code>）。分母拆清楚了，到底是该补文档、改工具描述还是调规则，就有了实在的依据，审核通过的新知识又会回流到第一部分的 SQLite 索引里。</p>
+
+<p>回头看这几个月做 SRE 智能客服机器人的过程，感触还是挺深的。</p>
+
+<p>现在大家聊 AI Agent，往往聚焦在怎么写 Prompt、怎么编排工作流上。但在实际工作里，当你真要对一个线上系统的稳定性负责时，大模型只占了其中很小的一部分。<strong>剩下的绝大部分工作，依然是怎么设计索引、怎么控制并发与预算、怎么划分状态边界、怎么处理超时和异常。</strong></p>
+
+<p>我在《从鹅厂大佬身上学技术》里总结过，解决问题有不同的层次：第一层是遇到问题修问题，再往上是抽象工具、改进模型和机制。做 Agent 也是一样，看到机器人在群里犯蠢，第一反应往往是去改两句 Prompt 叮嘱它一下；但更可靠的办法，往往是退后一步，在工程上把边界和状态机立起来。</p>
+
+<p>AI 让写代码的速度变快了很多，但那些关于系统边界、容错和可靠性的工程基本功，依然是省不掉的。</p>
+
+
+</div>
+
+
+
+<script src="https://utteranc.es/client.js"
+  repo="zhu327/zhu327.github.io"
+  issue-term="title"
+  theme="github-light"
+  crossorigin="anonymous"
+  async>
+</script>
+
+
+      </div>
+    </div>
+
+    <label for="sidebar-checkbox" class="sidebar-toggle"></label>
+
+  </body>
+</html>
+

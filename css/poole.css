@@ -85,15 +85,15 @@ h1, h2, h3, h4, h5, h6 {
   text-rendering: optimizeLegibility;
 }
 h1 {
-  font-size: 1.75rem;
+  font-size: 2rem;
 }
 h2 {
   margin-top: 1rem;
-  font-size: 1.4rem;
+  font-size: 1.5rem;
 }
 h3 {
   margin-top: 1.5rem;
-  font-size: 1.2rem;
+  font-size: 1.25rem;
 }
 h4, h5, h6 {
   margin-top: 1rem;
@@ -321,8 +321,6 @@ tbody tr:nth-child(odd) th {
 .page-title,
 .post-title {
   margin-top: 0;
-  font-size: 1.75rem;
-  line-height: 1.4;
 }
 
 /* Meta data line below post title */
