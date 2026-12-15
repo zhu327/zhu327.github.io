@@ -7,7 +7,128 @@
     <language>zh-cn</language>
     
     
-    <updated>Tue, 01 Dec 2026 10:55:52 &#43;0800</updated>
+    <updated>Tue, 15 Dec 2026 10:00:00 &#43;0800</updated>
+    
+    <item>
+      <title>我的2026</title>
+      <link>https://zhu327.github.io/2026/12/15/%E6%88%91%E7%9A%842026/</link>
+      <pubDate>Tue, 15 Dec 2026 10:00:00 &#43;0800</pubDate>
+      
+      <guid>https://zhu327.github.io/2026/12/15/%E6%88%91%E7%9A%842026/</guid>
+      <description>&lt;p&gt;2026年过得挺快，站在年底回头看，这一年算是把去年定下来的节奏彻底跑顺了。依然是在珠海金山办公早9晚6、周末回深圳的“双城生活”，下班后大把的独处时间没拿去纯躺平，而是全部喂给了代码、AI 和家里的折腾。&lt;/p&gt;
+
+&lt;p&gt;如果说2025年是在新环境里站稳脚跟，那2026年就是全面爆发的一年：工作上从云资源治理一路做到 AIOps 闭环，业余时间用 Agent 把自己脑子里的想法一个个敲成了现实，连家里那块吃灰五年的 RK3399 硬件转码心结也一并解开了。&lt;/p&gt;
+
+&lt;p&gt;照例，把这一年的工作、折腾和生活盘一盘。&lt;/p&gt;
+
+&lt;p&gt;&lt;/p&gt;
+
+&lt;h3 id=&#34;云资源治理-从-itam-的坑里爬出来-做到月省-70-万&#34;&gt;云资源治理：从 itam 的坑里爬出来，做到月省 70 万&lt;/h3&gt;
+
+&lt;p&gt;今年工作上最大的一条主线，是云资源治理平台的演进，产品名字也一路从 &lt;code&gt;itam&lt;/code&gt;、&lt;code&gt;kfinops&lt;/code&gt; 变到了现在的 &lt;code&gt;kcg&lt;/code&gt;。&lt;/p&gt;
+
+&lt;p&gt;最开始接手的是 &lt;code&gt;itam&lt;/code&gt;。老版本 &lt;code&gt;itsm&lt;/code&gt; 把工单审批和实际执行耦合在一起，已经没法维护了，所以拆了新的 &lt;code&gt;kitsm&lt;/code&gt; 只管流程审批，&lt;code&gt;itam&lt;/code&gt; 定位为底层的资源操作执行平台。但初期只做了证书管理，后来因为和武汉团队在分工上有分歧，项目一度停滞。其间我尝试在上面做阿里云主机的申请，去对接平台里旧的多云封装组件 &lt;code&gt;cloudservice&lt;/code&gt;，结果踩了个大坑——账号管理设计不合理，配置诡异，多云抽象一塌糊涂，每天疲于在 &lt;code&gt;cloudservice&lt;/code&gt; 和 &lt;code&gt;itam&lt;/code&gt; 之间打补丁。加上云主机申请本身要拉区域、可用区、规格、镜像、磁盘、安全组、子网还要算价，对接起来维护成本极高，最后只能作罢。&lt;/p&gt;
+
+&lt;p&gt;经历了一些人员变动后，我们启动了新系统 &lt;code&gt;kfinops&lt;/code&gt;，初期的定位是成本运维和资源台账看板。刚起步就碰到两个绕不开的拦路虎：一是 &lt;code&gt;kcmdb&lt;/code&gt; 里每种资源类型一张表，物理机、虚拟机、云主机的 CPU 和内存字段命名都不统一，没法直接拉 API 做聚合统计；二是 &lt;code&gt;kcmdb&lt;/code&gt; 里的资源虽然挂了项目或部门，但没有面向用户的权限隔离，用户登录上来根本不知道自己能管哪些机器。&lt;/p&gt;
+
+&lt;p&gt;针对这两个问题，我拍板做了两个设计：&lt;/p&gt;
+
+&lt;ol&gt;
+&lt;li&gt;直接用 &lt;code&gt;monstach&lt;/code&gt; 监听 MongoDB 的 change stream，把 &lt;code&gt;kcmdb&lt;/code&gt; 的 20 多种模型实时同步到 &lt;code&gt;kfinops&lt;/code&gt; 的一张 &lt;code&gt;resource&lt;/code&gt; 表里，同步时顺手把字段清洗规范化。公司资源总量级在 10 万左右，单表查询分析完全扛得住。&lt;/li&gt;
+&lt;li&gt;基于公司组织架构树整合项目和部门关系，搭了一棵简版的服务树，在树节点上绑定 Role，做成基于部门/项目节点的 RBAC。用户查列表前先算一遍可见的部门和项目 ID，直接拿这些 ID 过滤资源——这样用户不用手动走权限申请，进来就能看到自己分管的资产。&lt;/li&gt;
+&lt;/ol&gt;
+
+&lt;p&gt;台账、全局搜索和报表跑起来后，域名管理、内外网解析和绑定网关也接了进来，武汉团队也帮忙把 &lt;code&gt;itam&lt;/code&gt; 的证书管理迁了过来。每月拿到资源中心的资产账单后，我们又建了一套统一的 &lt;code&gt;billing-resource&lt;/code&gt; 模型，每月生成账单与资源的匹配快照，算是真正踏进了 FinOps 的门。&lt;/p&gt;
+
+&lt;p&gt;真正的硬仗是重构资源申请。武汉团队之前基于 CloudPods 做了一版申请平台，稳定性不太行，流程也繁琐，老板不满意，要求在我们平台上重做云主机、对象存储和 CDN 的申请。吸取了之前对接 &lt;code&gt;cloudservice&lt;/code&gt; 的教训，这次我直接放弃了旧组件，调研了一圈后选定 &lt;strong&gt;Terraform&lt;/strong&gt; 作为底层创建引擎：业界标准插件全，运维同学可以自己维护模板、把各云厂的差异参数屏蔽在模板里，执行日志也能直接透出给运维排障。最终武汉团队负责账号、模板和通过 data source 同步基础网络镜像信息，我团队负责 &lt;code&gt;tfengine&lt;/code&gt; 执行引擎、申请表单以及对接 &lt;code&gt;kitsm&lt;/code&gt; 审批，一次就交付了 4 朵云的主机申请，研发效率比当年做 &lt;code&gt;itam&lt;/code&gt; 不可同日而语。&lt;/p&gt;
+
+&lt;p&gt;唯独费用测算和申请前的 dry-run 检查是 Terraform 干不了的。最后我们自己撸了一个极其轻量的 &lt;code&gt;cloudkit&lt;/code&gt;：针对特定操作抽象出接口，各云厂 SDK 分别实现，通过分发者模式调用。靠着 &lt;code&gt;tfengine + cloudkit&lt;/code&gt; 这套组合拳，后面武汉团队补齐了 CDN 和文件系统，我们补齐了对象存储，新资源类型上得飞快。&lt;/p&gt;
+
+&lt;p&gt;随着操作能力越来越全，叫 &lt;code&gt;kfinops&lt;/code&gt; 已经不合适了，干脆更名为 &lt;code&gt;kcg&lt;/code&gt;（云资源管理）。下半年重心转到了数据归属和生命周期治理上：做数据巡检补全负责人与使用人，对接 OA 处理员工离职时的资源交接；对接监控数据拉出低利用率实例，在工作台上点对点推给负责人建议降配或回收；再加上未挂载 EIP 和磁盘的巡检督促回收。这套治理闭环跑通后，&lt;strong&gt;每月实打实降本超过 70 万&lt;/strong&gt;。年底前我们又加上了云账单的每日异常波动预警，并在页面里接入了基于 &lt;code&gt;pi&lt;/code&gt; 的 &lt;code&gt;kcg copilot&lt;/code&gt;，把用户当前浏览的页面和资源上下文直接注入弹窗，查资源、做归因分析一句话就能搞定。目前 &lt;code&gt;kcg&lt;/code&gt; 已经进入稳定维护期，算是一个圆满的阶段性句号。&lt;/p&gt;
+
+&lt;p&gt;&lt;img alt=&#34;Image1&#34; src=&#34;https://github.com/user-attachments/assets/aeb4869c-552c-4ebe-bc75-b34212f9a1eb&#34; /&gt;&lt;/p&gt;
+
+&lt;h3 id=&#34;aiops-被下线-建-wiki-写-cli-最后把机器人跑通了&#34;&gt;AIOps：被下线、建 Wiki、写 CLI，最后把机器人跑通了&lt;/h3&gt;
+
+&lt;p&gt;今年另一条核心业务线是 AIOps，过程比做 &lt;code&gt;kcg&lt;/code&gt; 还要曲折一点，但最后串成了一个完整的闭环。&lt;/p&gt;
+
+&lt;p&gt;年初 OpenClaw 火得一塌糊涂，我也想抢个身位，参照它的模式写了 &lt;code&gt;clawops&lt;/code&gt;，打算做一个对接公司 IM 的 SRE Agent，先接入了 &lt;code&gt;kcg&lt;/code&gt; 的工具。结果不出意外，上线没多久就被隔壁组大佬以“bash 工具太不安全”为由勒令下线了。折腾没白费，我顺手把 &lt;code&gt;kcg&lt;/code&gt; 那套工具打包成了 MCP 暴露给平台。&lt;/p&gt;
+
+&lt;p&gt;紧接着老板拉了个 SRE AI 先锋组，我领了一个建 &lt;strong&gt;LLM Wiki&lt;/strong&gt; 的活。把 SRE 沉淀的 300 多份文档转成 Markdown，再从 7000 多条人工工单里蒸馏出有效知识，按照 LLM Wiki 的方法论整理成主题页和索引页。原方法建议让 Agent 直接 &lt;code&gt;grep&lt;/code&gt; 翻文件，但实测多轮工具调用实在太慢，于是我引入了 SQLite 全文检索并用 BM25 排序。为了防止原文关键词命中太高把主题页淹没，专门区分了主题页和原文两栏分别算分给到 Agent，还让 Agent 一次生成 2 条替代查询语句来提高召回率。很多人问为什么不上 RAG，其实全库整理完不到 500 个文档，文本量不大，引入向量化反而拖慢检索效率，后期调优还黑盒，BM25 加多路查询已经足够准了。最后这套 &lt;code&gt;sre wiki&lt;/code&gt; 封装成 3 个工具，同样作为 MCP 暴露出去。&lt;/p&gt;
+
+&lt;p&gt;有了知识和部分工具，下一步就是打通操作入口——&lt;code&gt;srecli&lt;/code&gt;。因为我负责 SRE 的组织与用户平台，启动之初就顺手把整个平台的登录认证链改了：参考 OAuth 2.0 Device Authorization Grant 流程，CLI 生成设备码，Web 页验证后下发 2 小时有效的无状态 JWT 和 Refresh Token，推动各个平台中间件同时兼容 Cookie 和 Auth Token。我团队封装了 &lt;code&gt;kcg&lt;/code&gt; 和 &lt;code&gt;kitsm&lt;/code&gt; 的命令，我还在 &lt;code&gt;srecli&lt;/code&gt; 里嵌了个 MCP Client，直接连上 SRE MCP 平台，一举给 CLI 扩展出了 30% 的现成命令。年中参考了开源的 &lt;code&gt;opensre&lt;/code&gt; 和 &lt;code&gt;sreagent&lt;/code&gt;，顺便把 &lt;code&gt;alert-triage&lt;/code&gt;、&lt;code&gt;app-troubleshoot&lt;/code&gt;、&lt;code&gt;root-cause-analysis&lt;/code&gt;、&lt;code&gt;blameless-postmortem&lt;/code&gt; 沉淀成 4 个诊断 SOP Skill 在团队内推广。&lt;/p&gt;
+
+&lt;p&gt;到了改造旧 SRE 智能机器人的时候，前面所有的积累终于派上了用场。旧机器人一年多没迭代，老板希望用 Agent 拉一把回答质量。我把 &lt;code&gt;clawops&lt;/code&gt; 的 inbox/outbox 架构搬过来，基于 &lt;code&gt;pi&lt;/code&gt; durable 重写了 &lt;code&gt;srecopilot&lt;/code&gt;：直接复用 &lt;code&gt;sre wiki&lt;/code&gt; 的 3 个工具，从 &lt;code&gt;srecli&lt;/code&gt; 里挑出 100 多个只读排查命令——高频的 14 个直接挂载，剩下的走 &lt;code&gt;tools_search&lt;/code&gt; 渐进式披露，多步操作时让模型写 codemod 的 JS 代码一次性并发调用。更有意思的是我还写了一个每周跑一次的 Loop Skill，定期复盘会话记录和人工工单答复：通过人工答复反哺 Wiki，按调用频率动态调整直挂工具列表，根据报错日志优化工具描述。跑了一段时间后，&lt;strong&gt;人工工单创建比例从 10%+ 降到了 6%&lt;/strong&gt;。老板看效果不错，已经拍板要把这套架构扩到 Web Agent 上，去替换之前另一个团队做的版本。&lt;/p&gt;
+
+&lt;p&gt;&lt;img alt=&#34;Image2&#34; src=&#34;https://github.com/user-attachments/assets/b1bfb5c9-e8f9-4f08-8d56-5a8f30101519&#34; /&gt;&lt;/p&gt;
+
+&lt;h3 id=&#34;工具链革命-从-cursor-跳船到-pi-与-代码柔道&#34;&gt;工具链革命：从 Cursor 跳船到 Pi，与“代码柔道”&lt;/h3&gt;
+
+&lt;p&gt;如果说工作上的成果靠的是架构落地，那今年个人生产力的跃迁，完全归功于 AI 工具链的彻底重构。&lt;/p&gt;
+
+&lt;p&gt;6 月底，我从 Cursor 彻底跳船到了 &lt;strong&gt;Pi&lt;/strong&gt;。理由很简单：极度轻量、完全可编程。遇到各家模型 Tool Call 兼容性坑的时候，我直接把会话历史塞给 Pi，让 Agent 自己排查 Bug、自己改 TypeScript Extensions。&lt;/p&gt;
+
+&lt;p&gt;翻了一下 6 到 9 月的本地统计数据：三个月跑了 &lt;strong&gt;1413 个会话、约 5.67 万条消息、61.9 亿 Token&lt;/strong&gt;（其中 Cache 占了 93.5%）。靠着这么高强度的实战，我亲眼见证了国产模型从“拉”到“夯”的拐点：6 月还在摸索试错，7 到 8 月 GLM-5 和 DeepSeek 0813 出来直接改写局面，到了 8 月底火力全开，性价比把海外模型按在地上摩擦。&lt;/p&gt;
+
+&lt;p&gt;下半年我还把 &lt;strong&gt;Loop Engineering&lt;/strong&gt; 真正跑了起来：cron 每天早上 8 点准时触发，跑完巡检去读 &lt;code&gt;LOOP.md&lt;/code&gt; 里的状态（In progress / Escalated / Lessons），自动切分支修复、跑 E2E 测试、提 MR、回写状态，全程无人值守，也不中途打断问人。&lt;/p&gt;
+
+&lt;p&gt;与此同时，我的开发流反而在做减法。一开始玩 Agent 喜欢写又长又重的 Prompt 和复杂的 Skill 链条，后来发现都是负担，最后全砍成了 &lt;strong&gt;1 个 &lt;code&gt;AGENTS.md&lt;/code&gt; + 4 个精简 Skill（&lt;code&gt;code-review-expert&lt;/code&gt;、&lt;code&gt;grill-me&lt;/code&gt;、&lt;code&gt;plan-execute&lt;/code&gt;、&lt;code&gt;improve-codebase-architecture&lt;/code&gt;）+ 2 个 Subagent（&lt;code&gt;code-reviewer&lt;/code&gt;、&lt;code&gt;code-simplifier&lt;/code&gt;）&lt;/strong&gt;。我把这套理念叫“代码柔道”——&lt;strong&gt;能靠删除复杂度解决的问题，绝不堆抽象去掩盖。&lt;/strong&gt;&lt;/p&gt;
+
+&lt;p&gt;这一年下来，我写代码的姿势也经历了三次蜕变：年初还是“每行都要人肉过目”，年中变成“我管方案、模型交叉 Review”，到了年底，基本上就是“我只定义需求和架构边界，实现和校验全交给 Agent”。&lt;/p&gt;
+
+&lt;h3 id=&#34;开源矩阵与学英语的闭环&#34;&gt;开源矩阵与学英语的闭环&lt;/h3&gt;
+
+&lt;p&gt;工作不加班加上思维方式切换，今年业余产出的密度高得有点吓人。不知不觉间，GitHub 上竟然拼出了一套「PaaS + 网关 + IaC」的个人矩阵：&lt;/p&gt;
+
+&lt;ul&gt;
+&lt;li&gt;&lt;strong&gt;&lt;code&gt;firepaas&lt;/code&gt;&lt;/strong&gt;：用 Firecracker + Nomad + K8s 式的 Reconcile 逻辑手搓了一个轻量 PaaS / AI Sandbox 基座。一个人 7 天肝完，算是彻底了却了当年离开鹅厂时留下的“PaaS 执念”。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;&lt;code&gt;pingsix&lt;/code&gt; &amp;amp; &lt;code&gt;pingsix-ingress-controller&lt;/code&gt;&lt;/strong&gt;：基于 Cloudflare Pingora 用 Rust 写的 APISIX 子集网关。算是我十年网关经验的一次集中沉淀，在 AI 反复 Review 和边缘 Case 的疯狂爆破下，硬生生从去年的玩具拉到了生产可用度。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;&lt;code&gt;tfengine&lt;/code&gt;&lt;/strong&gt;：工作里用到的 Terraform 执行引擎，开源版完全由 Agent 生成交付。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;&lt;code&gt;pi&lt;/code&gt; 扩展集 &amp;amp; &lt;code&gt;go-clean-arch&lt;/code&gt;&lt;/strong&gt;：给 Pi 写了 &lt;code&gt;question&lt;/code&gt;、&lt;code&gt;token-rate&lt;/code&gt;、&lt;code&gt;todo&lt;/code&gt;、带 SSRF 防护的 &lt;code&gt;web-fetch&lt;/code&gt; 和气泡通知 &lt;code&gt;win-notify&lt;/code&gt;；顺手开源了一套 Go DDD + Clean Architecture 模板，直接把那套精简的 &lt;code&gt;AGENTS.md&lt;/code&gt; 架构宪章放了进去。&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Cloudflare Workers 全家桶&lt;/strong&gt;：写了 &lt;code&gt;lexideck&lt;/code&gt;、&lt;code&gt;pocket-id-lite&lt;/code&gt;、&lt;code&gt;linkding-workers&lt;/code&gt;。说实话我根本不懂 TypeScript，全靠 Agent 翻译实现。在 AI 时代，&lt;strong&gt;代码翻译的边际成本已经趋近于零了&lt;/strong&gt;。&lt;/li&gt;
+&lt;/ul&gt;
+
+&lt;p&gt;这其中我自己用得最爽的，是为学英语折腾出来的 &lt;code&gt;Lexideck&lt;/code&gt; 闭环。&lt;/p&gt;
+
+&lt;p&gt;起点很朴素：平时刷 RSS、看 Hacker News，加上 Twitter 上线翻译后，越来越想直接读一手英文，但每次生词查完就忘，缺的是一套顺手的记录和复习机制。于是我用浏览器插件 Yomitan 划词，自己用 Cloudflare Workers + D1 写了一个兼容 AnkiConnect 协议的服务端替代笨重的桌面端 Anki；前端做成一个叫 Lexideck 的 PWA，接入了 FSRS v5 间隔重复算法。UI 也是让 AI 照着 &lt;code&gt;awesome-design-md&lt;/code&gt; 生成规范，从一开始白天看得很累的 Spotify 暗色风改成了 Lovable 浅色风，又调了几轮手机响应式。词典对比了牛津高阶、低阶、中阶和袖珍版，最后选了牛津中阶——高阶释义和例句太密，一张卡片密密麻麻看着就想关掉，认知负担太重。导出 &lt;code&gt;.apkg&lt;/code&gt; 到「面包 Anki」时遇到报错，排查了一阵没搞定，想想这套系统已经满足了 90% 的需求，也就不再死磕了。&lt;/p&gt;
+
+&lt;p&gt;现在每天的流程顺滑无比：看英文文章划词记录 → 通勤路上打开 PWA 复习 → 写代码等 Agent 输出时顺手在终端背词，闭环达成。&lt;/p&gt;
+
+&lt;h3 id=&#34;硬核折腾-300-块的-rk3399-终于跑通了硬件转码&#34;&gt;硬核折腾：300 块的 RK3399 终于跑通了硬件转码&lt;/h3&gt;
+
+&lt;p&gt;今年业余最硬核、最有成就感的事，是把家里那台服役了五年的 NAS 彻底榨干了。&lt;/p&gt;
+
+&lt;p&gt;2021 年在闲鱼花 300 块收的 TN3399v3 广告机拆机板，板载原生 SATA 接口挂着一块 2T 机械盘，这么多年一直是我家的主力媒体服务器。但我心里一直有个结：Jellyfin 的硬件转码一直跑不通。去网上搜了一圈，清一色全是劝退帖——“RK3399 驱动太老，MPP 不支持编解一体，放弃吧”。&lt;/p&gt;
+
+&lt;p&gt;今年不信邪，带着 AI 把这块硬骨头啃了一遍，发现问题根本不在底层驱动能力，而在用户态工具链缺适配：&lt;/p&gt;
+
+&lt;ol&gt;
+&lt;li&gt;保留官方 4.4.213 BSP 内核（VPU、VEPU、RGA 驱动其实全都在）。&lt;/li&gt;
+&lt;li&gt;老内核的 legacy RGA2 不认新版 &lt;code&gt;RGA_VERSION&lt;/code&gt; 查询，也不支持异步 Fence，于是给 &lt;code&gt;ffmpeg-rockchip&lt;/code&gt; 打补丁，强行切成 &lt;code&gt;RGA_BLIT_SYNC&lt;/code&gt; 同步模式。&lt;/li&gt;
+&lt;li&gt;老 RGA2 硬件处理 BGRA 透明字幕贴图时有 Bug，画面会大面积偏绿，索性做了一个务实的妥协：改造成「硬解 + 硬缩放 + 极低 CPU 损耗烧录字幕 + 硬编」的混合链路。&lt;/li&gt;
+&lt;li&gt;写了个 &lt;code&gt;ffmpeg&lt;/code&gt; wrapper 脚本，实时嗅探请求参数里有没有 &lt;code&gt;subtitles=&lt;/code&gt; 滤镜，有就切混合模式，没有就纯硬到底。&lt;/li&gt;
+&lt;/ol&gt;
+
+&lt;p&gt;拿 &lt;code&gt;/proc/interrupts&lt;/code&gt; 里 &lt;code&gt;rkvdec&lt;/code&gt;、&lt;code&gt;vpu_service&lt;/code&gt; 和 &lt;code&gt;rga&lt;/code&gt; 的中断计数当“照妖镜”验明正身后，实测数据相当炸裂：&lt;strong&gt;4 路 1080p 并发硬转码，CPU 占用不到 30%；以前 4K HDR 10bit（45Mbps）片源 CPU 直接飙到 500%+ 卡成幻灯片，现在降到 29%~35%，秒开且拖拽跟手。&lt;/strong&gt;&lt;/p&gt;
+
+&lt;p&gt;除此之外，NAS 的基础盘也升级了一波：部署了 Glance 面板，把所有自建服务的 API 整合到一个大屏上；用 &lt;code&gt;holyarrs&lt;/code&gt; 替换掉了 Sonarr，电影电视剧的全自动追更彻底闭环；还让 Gemini 帮忙分析调优了家里的 OpenWrt 无线参数，Wi-Fi 体验肉眼可见地好了不少。&lt;/p&gt;
+
+&lt;p&gt;当然也不是百发百中，中间我想折腾用开发板蓝牙连家里的腾讯听听音箱，再转成 AirPlay 输出。折腾了半天蓝牙能连上，但死活驱动不了音箱发声，大概率是底层蓝牙协议或驱动兼容性问题，试了一阵果断搁置。&lt;/p&gt;
+
+&lt;p&gt;回头看，折腾硬件和做架构其实是一个道理：&lt;strong&gt;不脱离实际场景去追求技术纯粹性。&lt;/strong&gt; 为了跑分去换块新板子不划算，让手里这台低功耗的老伙计继续安稳服务家里娱乐，在妥协中找到最优解，才是折腾的乐趣所在。&lt;/p&gt;
+
+&lt;h3 id=&#34;写作-生活与未来&#34;&gt;写作、生活与未来&lt;/h3&gt;
+
+&lt;p&gt;2026 年我一共写了 10 篇长文，从 AI 工程方法论（Harness、Loop Engineering、PaaS 执念）一直写到 RK3399 转码排障全记录。信息源依然是 RSS、Hacker News 和 Twitter，只是现在越来越习惯直接啃英文原文了。&lt;/p&gt;
+
+&lt;p&gt;生活习惯上也有两个不错的小变化。一个是重新捡起了吃灰的 Kindle，本来只是想多看点书，意外收获是看书实在太催眠了——以前晚上睡前刷 YouTube、刷 B 站经常莫名其妙就熬到一两点，换成看 Kindle 后，作息竟然被硬生生拉了回来。另一个是开始做零器械的简单运动：靠墙静蹲、靠墙推撑、靠墙踮脚，随时随地都能来几组。强度不高，但贵在能坚持下来，身体能感觉到一点点实在的变化。&lt;/p&gt;
+
+&lt;p&gt;关于未来，这一年家里也发生了一些潜移默化的变化，让我心里更加笃定一件事：长期珠海、深圳两地跑的状态不能拖太久，还是要尽快找机会回到深圳。&lt;/p&gt;
+
+&lt;p&gt;2026 年技术浪潮翻涌得比以往任何一年都猛，很多工作流已经被 AI 彻底重塑了。但无论是带团队治理上亿资产、写几千行 Rust 网关，还是给五年前的老主板打补丁，核心其实都没变——看清本质，做减法，然后动手去解决具体的问题。&lt;/p&gt;
+
+&lt;p&gt;再见，2026。2027，希望能早点结束双城奔波，继续保持热爱，继续写有意思的代码。&lt;/p&gt;</description>
+    </item>
     
     <item>
       <title>SRE智能客服机器人工程实践</title>
@@ -3517,236 +3638,6 @@ ralph-once.sh / ralph-loop.sh  -- AFK 智能体逐 Issue 实现（TDD）
 &lt;h3 id=&#34;总结&#34;&gt;总结&lt;/h3&gt;
 
 &lt;p&gt;在实现&lt;a href=&#34;https://github.com/zhu327/pingsix-ingress-controller&#34;&gt;pingsix-ingress-controller&lt;/a&gt;的过程中, 我完整的阅读了apisix-ingress-controller的代码, 收获了一些写operator的技巧, 然后在分析现有apisix-ingress-controller的代码架构时, 决定通过扩展ADC Executor的实现来实践了面向对象的开闭原则, 对于后续的代码更新合并开了一个好头.&lt;/p&gt;</description>
-    </item>
-    
-    <item>
-      <title>编写可维护的代码 -- 面向AI编程</title>
-      <link>https://zhu327.github.io/2025/10/16/%E7%BC%96%E5%86%99%E5%8F%AF%E7%BB%B4%E6%8A%A4%E7%9A%84%E4%BB%A3%E7%A0%81----%E9%9D%A2%E5%90%91ai%E7%BC%96%E7%A8%8B/</link>
-      <pubDate>Thu, 16 Oct 2025 10:00:52 &#43;0800</pubDate>
-      
-      <guid>https://zhu327.github.io/2025/10/16/%E7%BC%96%E5%86%99%E5%8F%AF%E7%BB%B4%E6%8A%A4%E7%9A%84%E4%BB%A3%E7%A0%81----%E9%9D%A2%E5%90%91ai%E7%BC%96%E7%A8%8B/</guid>
-      <description>&lt;p&gt;这是最近在小组内做的一次技术分享的文字稿，总体来说我觉得没有表达出特别硬核的内容，我本身也希望说这次分享不用讲的太硬核，在分享的开头还设计了互动环节，分享的过程中也尝试加入一些问答来互动，奈何现公司的技术氛围确实比较沉闷，似乎同事都比较I，好在最后的问答环节有几个比较好的问题，总体来说还算是一次成功的分享吧，希望自己能输出更多的好内容。&lt;/p&gt;
-
-&lt;h4 id=&#34;p1-我们写的代码是写给谁看的&#34;&gt;&lt;strong&gt;P1: 我们写的代码是写给谁看的?&lt;/strong&gt;&lt;/h4&gt;
-
-&lt;ul&gt;
-&lt;li&gt;&lt;strong&gt;(🎤 互动环节):&lt;/strong&gt; “大家有没有过接手一个项目时，看到的第一感觉是：我该从哪下手？结果花了三天才搞明白一个功能的逻辑。有过类似经历的兄弟举个手我看看？”&lt;/li&gt;
-&lt;li&gt;小说家写小说给读者，建筑师盖房子给业主&amp;hellip; 那我们程序员写代码，最终是写给未来的自己，和接手我们代码的同事看的。&lt;/li&gt;
-&lt;li&gt;代码的可维护性，决定了我们是在“创造价值”还是在“创造负债”。&lt;/li&gt;
-&lt;/ul&gt;
-
-&lt;h4 id=&#34;p2-举几个代码坏味道的例子&#34;&gt;&lt;strong&gt;P2: 举几个代码坏味道的例子?&lt;/strong&gt;&lt;/h4&gt;
-
-&lt;ul&gt;
-&lt;li&gt;&lt;strong&gt;(🎤 互动环节):&lt;/strong&gt; “看过《重构》的同学应该都知道代码坏味道。来，大家一起吐槽一下，你在项目里见过最痛苦的代码坏味道是什么？” (引导大家说出几个)&lt;/li&gt;
-&lt;li&gt;其实按照我朴素的理解，能让我快速理清逻辑的就是好代码，理解起来很费劲的，那肯定就充满坏味道。&lt;/li&gt;
-&lt;li&gt;正如我在入职后接手的&lt;code&gt;kitam&lt;/code&gt;项目，它就充满了这些味道：
-
-&lt;ul&gt;
-&lt;li&gt;&lt;strong&gt;代码逻辑不内聚&lt;/strong&gt;：功能实现像天女散花。&lt;/li&gt;
-&lt;li&gt;&lt;strong&gt;分层过多且混乱&lt;/strong&gt;：一个请求要穿越重重关卡。&lt;/li&gt;
-&lt;li&gt;&lt;strong&gt;外部依赖离散&lt;/strong&gt;：数据库、缓存的调用没有统一规范。&lt;/li&gt;
-&lt;/ul&gt;&lt;/li&gt;
-&lt;/ul&gt;
-
-&lt;p&gt;&lt;/p&gt;
-
-&lt;h4 id=&#34;p3-今天分享的主题&#34;&gt;&lt;strong&gt;P3: 今天分享的主题&lt;/strong&gt;&lt;/h4&gt;
-
-&lt;ul&gt;
-&lt;li&gt;今天分享的主题是 编写可维护的代码，以及我们可探讨下面向AI编程。&lt;/li&gt;
-&lt;li&gt;面对代码的坏味道和混乱，我们有什么良药？—— 答案是：一个好的架构。今天我将分享我们&lt;code&gt;kfinops&lt;/code&gt;项目中使用的架构：整洁架构 (Clean Architecture)。&lt;/li&gt;
-&lt;/ul&gt;
-
-&lt;h4 id=&#34;p4-我们的敌人是谁-是-耦合-这头怪兽&#34;&gt;&lt;strong&gt;P4: 我们的敌人是谁？——是“耦合”这头怪兽！&lt;/strong&gt;&lt;/h4&gt;
-
-&lt;p&gt;&lt;img src=&#34;https://github.com/user-attachments/assets/67458592-6307-44ed-a991-a6def7f53bf8&#34; alt=&#34;Image3&#34; /&gt;&lt;/p&gt;
-
-&lt;ul&gt;
-&lt;li&gt;&lt;strong&gt;(🖼️ 视觉元素占位符: 此处放置一张生动的图片，比如一个身上贴满“耦合”标签的小怪兽 🐲)&lt;/strong&gt;&lt;/li&gt;
-&lt;li&gt;在深入架构之前，我们先要认清我们真正的敌人：&lt;strong&gt;耦合 (Coupling)&lt;/strong&gt;。&lt;/li&gt;
-&lt;li&gt;什么是耦合？当你修改代码的一个地方，却意外地导致另一个看似无关的地方也必须修改，甚至直接崩溃时，你就遇到了耦合。&lt;/li&gt;
-&lt;li&gt;整洁架构的核心目标只有一个：斩断不必要的耦合，为我们的代码建立“防火墙”，控制变更的“爆炸半径”。&lt;/li&gt;
-&lt;li&gt;接下来，我会通过4个我们都经历过的惨痛问题，来展示整洁架构是如何一步步帮我们驯服这头怪兽的。&lt;/li&gt;
-&lt;li&gt;&lt;strong&gt;(🖼️ 视觉元素占位符: 此处展示完整的整洁架构“洋葱图”，并快速解释四个环：Entities -&amp;gt; Use Cases -&amp;gt; Adapters -&amp;gt; Frameworks)&lt;/strong&gt;&lt;/li&gt;
-&lt;/ul&gt;
-
-&lt;p&gt;&lt;img src=&#34;https://github.com/user-attachments/assets/fb504fdb-4ba4-4dc8-8d01-c869da9be03d&#34; alt=&#34;Image3&#34; /&gt;&lt;/p&gt;
-
-&lt;h4 id=&#34;p5-问题一-我只想改个业务规则-为什么还要动数据库和api的代码&#34;&gt;&lt;strong&gt;P5: 问题一：“我只想改个业务规则，为什么还要动数据库和API的代码？”&lt;/strong&gt;&lt;/h4&gt;
-
-&lt;ul&gt;
-&lt;li&gt;&lt;strong&gt;(🖼️ 视觉元素占位符: 洋葱图高亮最内层的 &amp;ldquo;Entities&amp;rdquo; 环)&lt;/strong&gt;&lt;/li&gt;
-
-&lt;li&gt;&lt;p&gt;&lt;strong&gt;痛点场景：&lt;/strong&gt; 你想修改一个实体（比如 &lt;code&gt;User&lt;/code&gt;）的业务规则。但在很多项目中，这个实体被定义成了一个“万能Struct”：&lt;/p&gt;
-&lt;div class=&#34;highlight&#34;&gt;&lt;pre class=&#34;chroma&#34;&gt;&lt;code class=&#34;language-go&#34; data-lang=&#34;go&#34;&gt;&lt;span class=&#34;c1&#34;&gt;// user.go
-&lt;/span&gt;&lt;span class=&#34;c1&#34;&gt;// 它既是业务实体，又是GORM模型，还是HTTP响应体
-&lt;/span&gt;&lt;span class=&#34;c1&#34;&gt;&lt;/span&gt;&lt;span class=&#34;kd&#34;&gt;type&lt;/span&gt; &lt;span class=&#34;nx&#34;&gt;User&lt;/span&gt; &lt;span class=&#34;kd&#34;&gt;struct&lt;/span&gt; &lt;span class=&#34;p&#34;&gt;{&lt;/span&gt;
-    &lt;span class=&#34;nx&#34;&gt;ID&lt;/span&gt;        &lt;span class=&#34;kt&#34;&gt;uint&lt;/span&gt;      &lt;span class=&#34;s&#34;&gt;`json:&amp;#34;id&amp;#34; gorm:&amp;#34;primaryKey&amp;#34;`&lt;/span&gt; &lt;span class=&#34;c1&#34;&gt;// &amp;lt;-- 高亮此行
-&lt;/span&gt;&lt;span class=&#34;c1&#34;&gt;&lt;/span&gt;    &lt;span class=&#34;nx&#34;&gt;Name&lt;/span&gt;      &lt;span class=&#34;kt&#34;&gt;string&lt;/span&gt;    &lt;span class=&#34;s&#34;&gt;`json:&amp;#34;name&amp;#34; gorm:&amp;#34;size:255&amp;#34;`&lt;/span&gt;
-    &lt;span class=&#34;nx&#34;&gt;Points&lt;/span&gt;    &lt;span class=&#34;kt&#34;&gt;int&lt;/span&gt;       &lt;span class=&#34;s&#34;&gt;`json:&amp;#34;points&amp;#34;`&lt;/span&gt;
-    &lt;span class=&#34;c1&#34;&gt;// ...
-&lt;/span&gt;&lt;span class=&#34;c1&#34;&gt;&lt;/span&gt;&lt;span class=&#34;p&#34;&gt;}&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;
-&lt;ul&gt;
-&lt;li&gt;现在，产品说：为了兼容新App，&lt;code&gt;ID&lt;/code&gt; 字段对外要改成 &lt;code&gt;user_id&lt;/code&gt;。&lt;/li&gt;
-&lt;li&gt;你只能修改：&lt;code&gt;ID uint \&lt;/code&gt;json:&amp;ldquo;user_id&amp;rdquo; gorm:&amp;ldquo;primaryKey&amp;rdquo;``。&lt;/li&gt;
-&lt;li&gt;&lt;strong&gt;问题来了：&lt;/strong&gt; 你只是在修改一个前端展示字段的名称，却迫使你修改了一个核心业务实体（User）的文件。&lt;strong&gt;这就是业务逻辑和展示细节的耦合。&lt;/strong&gt;&lt;/li&gt;
-&lt;/ul&gt;&lt;/li&gt;
-
-&lt;li&gt;&lt;p&gt;&lt;strong&gt;解药：一个纯净的【领域层 Domain Layer】&lt;/strong&gt;&lt;/p&gt;
-
-&lt;ul&gt;
-&lt;li&gt;&lt;strong&gt;它的唯一职责&lt;/strong&gt;：建立一个“无菌室”，只存放最核心、最纯粹的业务实体和业务规则。&lt;/li&gt;
-
-&lt;li&gt;&lt;p&gt;&lt;strong&gt;&lt;code&gt;kfinops&lt;/code&gt; 的实践:&lt;/strong&gt;&lt;/p&gt;
-&lt;div class=&#34;highlight&#34;&gt;&lt;pre class=&#34;chroma&#34;&gt;&lt;code class=&#34;language-go&#34; data-lang=&#34;go&#34;&gt;&lt;span class=&#34;c1&#34;&gt;// internal/domain/subdomain.go
-&lt;/span&gt;&lt;span class=&#34;c1&#34;&gt;// 只有业务属性，没有json，gorm等任何技术标签
-&lt;/span&gt;&lt;span class=&#34;c1&#34;&gt;&lt;/span&gt;&lt;span class=&#34;kd&#34;&gt;type&lt;/span&gt; &lt;span class=&#34;nx&#34;&gt;SubDomain&lt;/span&gt; &lt;span class=&#34;kd&#34;&gt;struct&lt;/span&gt; &lt;span class=&#34;p&#34;&gt;{&lt;/span&gt;
-    &lt;span class=&#34;nx&#34;&gt;ID&lt;/span&gt;         &lt;span class=&#34;kt&#34;&gt;string&lt;/span&gt; &lt;span class=&#34;c1&#34;&gt;// 纯粹的业务ID
-&lt;/span&gt;&lt;span class=&#34;c1&#34;&gt;&lt;/span&gt;    &lt;span class=&#34;nx&#34;&gt;FullDomain&lt;/span&gt; &lt;span class=&#34;kt&#34;&gt;string&lt;/span&gt;
-    &lt;span class=&#34;nx&#34;&gt;Status&lt;/span&gt;     &lt;span class=&#34;nx&#34;&gt;SubDomainStatus&lt;/span&gt;
-&lt;span class=&#34;p&#34;&gt;}&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;/li&gt;
-
-&lt;li&gt;&lt;p&gt;&lt;strong&gt;效果：&lt;/strong&gt; 业务核心完全稳定。前端/数据库的任何变化，都不会触碰到这个文件。&lt;/p&gt;&lt;/li&gt;
-&lt;/ul&gt;&lt;/li&gt;
-&lt;/ul&gt;
-
-&lt;h4 id=&#34;p6-问题二-创建子域名-这个功能-代码到底在哪&#34;&gt;&lt;strong&gt;P6: 问题二：“‘创建子域名’这个功能，代码到底在哪？”&lt;/strong&gt;&lt;/h4&gt;
-
-&lt;ul&gt;
-&lt;li&gt;&lt;strong&gt;(🖼️ 视觉元素占位符: 洋葱图高亮第二层的 &amp;ldquo;Use Cases&amp;rdquo; 环)&lt;/strong&gt;&lt;/li&gt;
-&lt;li&gt;&lt;strong&gt;(🎤 互动环节):&lt;/strong&gt; “举个手，谁遇到过想看懂一个功能，结果在IDE里跳了十几个文件的情况？”&lt;/li&gt;
-&lt;li&gt;&lt;strong&gt;痛点场景：&lt;/strong&gt; 业务流程像天女散花，心智负担极大，你根本找不到一个地方能看清这个功能的“剧本”。&lt;strong&gt;这就是业务流程的逻辑离散。&lt;/strong&gt;&lt;/li&gt;
-
-&lt;li&gt;&lt;p&gt;&lt;strong&gt;解药：一个清晰的【用例层 Use Case Layer】&lt;/strong&gt;&lt;/p&gt;
-
-&lt;ul&gt;
-&lt;li&gt;&lt;strong&gt;它的唯一职责&lt;/strong&gt;：像一个“导演”，负责编排一个完整的业务故事。一个Use Case就代表系统的一个能力。&lt;/li&gt;
-
-&lt;li&gt;&lt;p&gt;&lt;strong&gt;&lt;code&gt;kfinops&lt;/code&gt; 的实践:&lt;/strong&gt;&lt;/p&gt;
-&lt;div class=&#34;highlight&#34;&gt;&lt;pre class=&#34;chroma&#34;&gt;&lt;code class=&#34;language-go&#34; data-lang=&#34;go&#34;&gt;&lt;span class=&#34;c1&#34;&gt;// in internal/usecase/subdomain/service.go
-&lt;/span&gt;&lt;span class=&#34;c1&#34;&gt;&lt;/span&gt;&lt;span class=&#34;kd&#34;&gt;type&lt;/span&gt; &lt;span class=&#34;nx&#34;&gt;SubDomainUseCase&lt;/span&gt; &lt;span class=&#34;kd&#34;&gt;struct&lt;/span&gt; &lt;span class=&#34;p&#34;&gt;{&lt;/span&gt;
-    &lt;span class=&#34;nx&#34;&gt;repo&lt;/span&gt; &lt;span class=&#34;nx&#34;&gt;repository&lt;/span&gt;&lt;span class=&#34;p&#34;&gt;.&lt;/span&gt;&lt;span class=&#34;nx&#34;&gt;SubDomainRepository&lt;/span&gt; &lt;span class=&#34;c1&#34;&gt;// 依赖接口
-&lt;/span&gt;&lt;span class=&#34;c1&#34;&gt;&lt;/span&gt;&lt;span class=&#34;p&#34;&gt;}&lt;/span&gt;
-&lt;span class=&#34;kd&#34;&gt;func&lt;/span&gt; &lt;span class=&#34;p&#34;&gt;(&lt;/span&gt;&lt;span class=&#34;nx&#34;&gt;uc&lt;/span&gt; &lt;span class=&#34;o&#34;&gt;*&lt;/span&gt;&lt;span class=&#34;nx&#34;&gt;SubDomainUseCase&lt;/span&gt;&lt;span class=&#34;p&#34;&gt;)&lt;/span&gt; &lt;span class=&#34;nx&#34;&gt;CreateSubDomain&lt;/span&gt;&lt;span class=&#34;p&#34;&gt;(&lt;/span&gt;&lt;span class=&#34;o&#34;&gt;...&lt;/span&gt;&lt;span class=&#34;p&#34;&gt;)&lt;/span&gt; &lt;span class=&#34;kt&#34;&gt;error&lt;/span&gt; &lt;span class=&#34;p&#34;&gt;{&lt;/span&gt;
-    &lt;span class=&#34;c1&#34;&gt;// 1. 验证输入 (DTO)                &amp;lt;-- 高亮
-&lt;/span&gt;&lt;span class=&#34;c1&#34;&gt;&lt;/span&gt;    &lt;span class=&#34;c1&#34;&gt;// 2. 创建 Domain 实体             &amp;lt;-- 高亮
-&lt;/span&gt;&lt;span class=&#34;c1&#34;&gt;&lt;/span&gt;    &lt;span class=&#34;c1&#34;&gt;// 3. 调用 Domain 实体业务方法      &amp;lt;-- 高亮
-&lt;/span&gt;&lt;span class=&#34;c1&#34;&gt;&lt;/span&gt;    &lt;span class=&#34;c1&#34;&gt;// 4. 通过【接口】进行持久化          &amp;lt;-- 高亮
-&lt;/span&gt;&lt;span class=&#34;c1&#34;&gt;&lt;/span&gt;    &lt;span class=&#34;k&#34;&gt;return&lt;/span&gt; &lt;span class=&#34;nx&#34;&gt;uc&lt;/span&gt;&lt;span class=&#34;p&#34;&gt;.&lt;/span&gt;&lt;span class=&#34;nx&#34;&gt;repo&lt;/span&gt;&lt;span class=&#34;p&#34;&gt;.&lt;/span&gt;&lt;span class=&#34;nx&#34;&gt;Save&lt;/span&gt;&lt;span class=&#34;p&#34;&gt;(&lt;/span&gt;&lt;span class=&#34;nx&#34;&gt;ctx&lt;/span&gt;&lt;span class=&#34;p&#34;&gt;,&lt;/span&gt; &lt;span class=&#34;nx&#34;&gt;domainEntity&lt;/span&gt;&lt;span class=&#34;p&#34;&gt;)&lt;/span&gt;
-&lt;span class=&#34;p&#34;&gt;}&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;/li&gt;
-
-&lt;li&gt;&lt;p&gt;&lt;strong&gt;效果：&lt;/strong&gt; 想理解一个功能，只需要看这一个文件。它清晰地讲述了“做什么（What）”，而不关心“怎么做（How）”。&lt;/p&gt;&lt;/li&gt;
-&lt;/ul&gt;&lt;/li&gt;
-&lt;/ul&gt;
-
-&lt;h4 id=&#34;p7-问题三-数据库要从mysql换成mongodb-完了-项目要重写了&#34;&gt;&lt;strong&gt;P7: 问题三：“数据库要从MySQL换成MongoDB，完了，项目要重写了！”&lt;/strong&gt;&lt;/h4&gt;
-
-&lt;ul&gt;
-&lt;li&gt;&lt;strong&gt;(🖼️ 视觉元素占位符: 洋葱图高亮第三层的 &amp;ldquo;Adapters&amp;rdquo; 环，并画一个箭头表示依赖反转)&lt;/strong&gt;&lt;/li&gt;
-&lt;li&gt;&lt;strong&gt;痛点场景：&lt;/strong&gt; 你的代码里到处都是 &lt;code&gt;gorm.DB.Where(...).Find(...)&lt;/code&gt;。你的业务逻辑“知道”你正在使用GORM和MySQL。&lt;strong&gt;这就是业务逻辑和数据存储技术的强耦合。&lt;/strong&gt;&lt;/li&gt;
-&lt;li&gt;&lt;strong&gt;解药：【适配器层 Adapter】 + 【依赖倒置原则】&lt;/strong&gt;
-
-&lt;ul&gt;
-&lt;li&gt;&lt;strong&gt;它的唯一职责&lt;/strong&gt;：将技术细节“适配”成业务层能理解的“插件”。&lt;/li&gt;
-&lt;li&gt;&lt;strong&gt;核心魔法——依赖倒置&lt;/strong&gt;：
-
-&lt;ol&gt;
-&lt;li&gt;&lt;strong&gt;Use Case（使用者）&lt;/strong&gt; 在自己包里定义接口。&lt;/li&gt;
-&lt;li&gt;&lt;strong&gt;Adapter（实现者）&lt;/strong&gt; 去实现这个接口。&lt;/li&gt;
-&lt;/ol&gt;&lt;/li&gt;
-&lt;li&gt;&lt;strong&gt;效果：&lt;/strong&gt; 技术实现变成了可插拔的“零件”。更换数据库？只需要写一个新的Repository实现，然后在DI配置里换掉即可，&lt;strong&gt;Use Case层的代码一行都不用改！&lt;/strong&gt;&lt;/li&gt;
-&lt;/ul&gt;&lt;/li&gt;
-&lt;/ul&gt;
-
-&lt;h4 id=&#34;p8-问题四-这代码根本没法写单元测试&#34;&gt;&lt;strong&gt;P8: 问题四：“这代码根本没法写单元测试！”&lt;/strong&gt;&lt;/h4&gt;
-
-&lt;p&gt;&lt;img src=&#34;https://github.com/user-attachments/assets/7271b7b0-f51e-40ce-8fe0-dfad4850ed7e&#34; alt=&#34;Image3&#34; /&gt;&lt;/p&gt;
-
-&lt;ul&gt;
-&lt;li&gt;&lt;strong&gt;(🖼️ 视觉元素占位符: 一张图片，左边是混乱的毛线球代表紧耦合，右边是整齐的乐高积木代表可测试)&lt;/strong&gt;&lt;/li&gt;
-&lt;li&gt;&lt;strong&gt;(🎤 互动环节):&lt;/strong&gt; “诚实地举手，谁因为代码太难测试而放弃写单元测试的？”&lt;/li&gt;
-&lt;li&gt;&lt;strong&gt;痛点场景：&lt;/strong&gt; 业务逻辑里 &lt;code&gt;new&lt;/code&gt; 了一个数据库连接，导致单元测试必须依赖真实环境。&lt;strong&gt;这是【可测试性灾难】。&lt;/strong&gt;&lt;/li&gt;
-
-&lt;li&gt;&lt;p&gt;&lt;strong&gt;解药：【接口】 + 【依赖注入 Dependency Injection】&lt;/strong&gt;&lt;/p&gt;
-
-&lt;ul&gt;
-&lt;li&gt;&lt;strong&gt;它的唯一职责&lt;/strong&gt;：将组件之间的依赖关系从“硬编码”变为“外部配置”。&lt;/li&gt;
-
-&lt;li&gt;&lt;p&gt;&lt;strong&gt;效果：在单元测试中，我们可以轻松地“骗”过 Use Case：&lt;/strong&gt;&lt;/p&gt;
-&lt;div class=&#34;highlight&#34;&gt;&lt;pre class=&#34;chroma&#34;&gt;&lt;code class=&#34;language-go&#34; data-lang=&#34;go&#34;&gt;&lt;span class=&#34;c1&#34;&gt;// 我们可以轻易地用一个 &amp;#34;假的&amp;#34; mockRepo 替换掉 &amp;#34;真的&amp;#34; GormRepo
-&lt;/span&gt;&lt;span class=&#34;c1&#34;&gt;&lt;/span&gt;&lt;span class=&#34;nx&#34;&gt;mockRepo&lt;/span&gt; &lt;span class=&#34;o&#34;&gt;:=&lt;/span&gt; &lt;span class=&#34;nb&#34;&gt;new&lt;/span&gt;&lt;span class=&#34;p&#34;&gt;(&lt;/span&gt;&lt;span class=&#34;nx&#34;&gt;MockSubDomainRepository&lt;/span&gt;&lt;span class=&#34;p&#34;&gt;)&lt;/span&gt;
-&lt;span class=&#34;c1&#34;&gt;// 告诉 mockRepo: &amp;#34;当有人调用Save方法时，假装成功&amp;#34;
-&lt;/span&gt;&lt;span class=&#34;c1&#34;&gt;&lt;/span&gt;&lt;span class=&#34;nx&#34;&gt;mockRepo&lt;/span&gt;&lt;span class=&#34;p&#34;&gt;.&lt;/span&gt;&lt;span class=&#34;nx&#34;&gt;On&lt;/span&gt;&lt;span class=&#34;p&#34;&gt;(&lt;/span&gt;&lt;span class=&#34;s&#34;&gt;&amp;#34;Save&amp;#34;&lt;/span&gt;&lt;span class=&#34;p&#34;&gt;,&lt;/span&gt; &lt;span class=&#34;nx&#34;&gt;mock&lt;/span&gt;&lt;span class=&#34;p&#34;&gt;.&lt;/span&gt;&lt;span class=&#34;nx&#34;&gt;Anything&lt;/span&gt;&lt;span class=&#34;p&#34;&gt;,&lt;/span&gt; &lt;span class=&#34;nx&#34;&gt;mock&lt;/span&gt;&lt;span class=&#34;p&#34;&gt;.&lt;/span&gt;&lt;span class=&#34;nx&#34;&gt;Anything&lt;/span&gt;&lt;span class=&#34;p&#34;&gt;).&lt;/span&gt;&lt;span class=&#34;nx&#34;&gt;Return&lt;/span&gt;&lt;span class=&#34;p&#34;&gt;(&lt;/span&gt;&lt;span class=&#34;kc&#34;&gt;nil&lt;/span&gt;&lt;span class=&#34;p&#34;&gt;)&lt;/span&gt; &lt;span class=&#34;c1&#34;&gt;// &amp;lt;-- 高亮
-&lt;/span&gt;&lt;span class=&#34;c1&#34;&gt;&lt;/span&gt;
-&lt;span class=&#34;nx&#34;&gt;useCase&lt;/span&gt; &lt;span class=&#34;o&#34;&gt;:=&lt;/span&gt; &lt;span class=&#34;nx&#34;&gt;NewSubDomainUseCase&lt;/span&gt;&lt;span class=&#34;p&#34;&gt;(&lt;/span&gt;&lt;span class=&#34;nx&#34;&gt;mockRepo&lt;/span&gt;&lt;span class=&#34;p&#34;&gt;)&lt;/span&gt; &lt;span class=&#34;c1&#34;&gt;// 依赖被注入了！ &amp;lt;-- 高亮
-&lt;/span&gt;&lt;span class=&#34;c1&#34;&gt;&lt;/span&gt;&lt;span class=&#34;nx&#34;&gt;err&lt;/span&gt; &lt;span class=&#34;o&#34;&gt;:=&lt;/span&gt; &lt;span class=&#34;nx&#34;&gt;useCase&lt;/span&gt;&lt;span class=&#34;p&#34;&gt;.&lt;/span&gt;&lt;span class=&#34;nx&#34;&gt;CreateSubDomain&lt;/span&gt;&lt;span class=&#34;p&#34;&gt;(&lt;/span&gt;&lt;span class=&#34;o&#34;&gt;...&lt;/span&gt;&lt;span class=&#34;p&#34;&gt;)&lt;/span&gt;
-
-&lt;span class=&#34;nx&#34;&gt;assert&lt;/span&gt;&lt;span class=&#34;p&#34;&gt;.&lt;/span&gt;&lt;span class=&#34;nx&#34;&gt;NoError&lt;/span&gt;&lt;span class=&#34;p&#34;&gt;(&lt;/span&gt;&lt;span class=&#34;nx&#34;&gt;t&lt;/span&gt;&lt;span class=&#34;p&#34;&gt;,&lt;/span&gt; &lt;span class=&#34;nx&#34;&gt;err&lt;/span&gt;&lt;span class=&#34;p&#34;&gt;)&lt;/span&gt; &lt;span class=&#34;o&#34;&gt;//&lt;/span&gt; &lt;span class=&#34;nx&#34;&gt;测试通过&lt;/span&gt;&lt;span class=&#34;err&#34;&gt;！&lt;/span&gt;&lt;span class=&#34;nx&#34;&gt;全程没有碰过数据库&lt;/span&gt;&lt;span class=&#34;err&#34;&gt;！&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;/li&gt;
-
-&lt;li&gt;&lt;p&gt;&lt;strong&gt;这让编写快速、可靠的单元测试成为可能，极大地保证了代码质量。&lt;/strong&gt;&lt;/p&gt;&lt;/li&gt;
-&lt;/ul&gt;&lt;/li&gt;
-&lt;/ul&gt;
-
-&lt;h4 id=&#34;p9-可维护性的延伸-构建强大的可观测性&#34;&gt;&lt;strong&gt;P9: 可维护性的延伸：构建强大的可观测性&lt;/strong&gt;&lt;/h4&gt;
-
-&lt;p&gt;&lt;img src=&#34;https://github.com/user-attachments/assets/297e1818-ea6e-4a33-8747-5ad78e004e40&#34; alt=&#34;Image3&#34; /&gt;&lt;/p&gt;
-
-&lt;ul&gt;
-&lt;li&gt;作为SRE团队，我们不仅要写出可维护的代码，更要确保系统在生产环境中是‘可理解’、‘可诊断’的。&lt;/li&gt;
-&lt;li&gt;&lt;strong&gt;可观测性三大支柱：&lt;/strong&gt;
-
-&lt;ul&gt;
-&lt;li&gt;&lt;strong&gt;🪵 日志 (Logging) - 定位“哪里”出错了&lt;/strong&gt;: 接入KAE，结构化日志，包含&lt;code&gt;request_id&lt;/code&gt;。&lt;/li&gt;
-&lt;li&gt;&lt;strong&gt;📊 指标 (Metrics) - 了解“怎么样”了&lt;/strong&gt;: Prometheus + Grafana Dashboard。&lt;/li&gt;
-&lt;li&gt;&lt;strong&gt;🔗 追踪 (Tracing) - 分析“为什么”慢了&lt;/strong&gt;: OpenTelemetry 分布式追踪。&lt;/li&gt;
-&lt;/ul&gt;&lt;/li&gt;
-&lt;li&gt;&lt;strong&gt;小结：整洁的架构让代码在“静态时”易于理解；完善的可观测性体系则让系统在“运行时”易于诊断。&lt;/strong&gt;&lt;/li&gt;
-&lt;/ul&gt;
-
-&lt;h4 id=&#34;p10-面向ai编程-架构即契约-约束即指导&#34;&gt;&lt;strong&gt;P10: 面向AI编程：架构即契约，约束即指导&lt;/strong&gt;&lt;/h4&gt;
-
-&lt;p&gt;&lt;img src=&#34;https://github.com/user-attachments/assets/640a4f7e-5ef3-4ec6-806e-5e72fd31cb26&#34; alt=&#34;Image3&#34; /&gt;&lt;/p&gt;
-
-&lt;ul&gt;
-&lt;li&gt;&lt;strong&gt;(🖼️ 视觉元素占位符: 一个对比图)&lt;/strong&gt;
-
-&lt;ul&gt;
-&lt;li&gt;&lt;strong&gt;左边 (无架构):&lt;/strong&gt; 人类 🤯 → prompt → AI 🤖 → 一堆散乱代码 💩&lt;/li&gt;
-&lt;li&gt;&lt;strong&gt;右边 (有架构):&lt;/strong&gt; 人类 😎 → 短prompt → AI 🤖 → 精准、分层的代码 ✅&lt;/li&gt;
-&lt;/ul&gt;&lt;/li&gt;
-&lt;li&gt;&lt;strong&gt;一个好的架构，就是整个项目的“代码契约 (Code Contract)”&lt;/strong&gt;，它为AI提供了一个清晰、明确的上下文环境。&lt;/li&gt;
-&lt;li&gt;&lt;strong&gt;有了这份“契约”，约束就变成了对AI最有效的指导：&lt;/strong&gt;
-
-&lt;ol&gt;
-&lt;li&gt;&lt;strong&gt;架构定义了“剧本 (Playbook)”&lt;/strong&gt;: AI会像一个熟悉项目的老手一样，在正确的地方写代码。&lt;/li&gt;
-&lt;li&gt;&lt;strong&gt;约束提供了“护栏 (Guardrails)”&lt;/strong&gt;: AI不会在usecase层直接写SQL。&lt;/li&gt;
-&lt;li&gt;&lt;strong&gt;“契约”简化了我们的“指令 (Prompt)”&lt;/strong&gt;: 从“一步步告诉AI怎么做”，变成了“&lt;strong&gt;为 &lt;code&gt;CreateUser&lt;/code&gt; 用例实现API&lt;/strong&gt;”这样简单的指令。&lt;/li&gt;
-&lt;/ol&gt;&lt;/li&gt;
-&lt;li&gt;&lt;strong&gt;结论：架构即提示 (Architecture as the Prompt)。&lt;/strong&gt;&lt;/li&gt;
-&lt;/ul&gt;
-
-&lt;h4 id=&#34;p11-总结与行动指南&#34;&gt;&lt;strong&gt;P11: 总结与行动指南&lt;/strong&gt;&lt;/h4&gt;
-
-&lt;ul&gt;
-&lt;li&gt;编写可维护代码的核心是“降低理解成本”和“控制变更影响”。&lt;/li&gt;
-&lt;li&gt;整洁架构是一份强大的“代码契约”，通过强制规则保证了项目的一致性。&lt;/li&gt;
-&lt;li&gt;&lt;strong&gt;(🚀 行动号召):&lt;/strong&gt;
-
-&lt;ul&gt;
-&lt;li&gt;&lt;strong&gt;团队可以马上尝试的实践&lt;/strong&gt;: 在下一个新功能里，先和同事花10分钟讨论一下它的 Use Case 是什么。&lt;/li&gt;
-&lt;li&gt;&lt;strong&gt;推荐大家试用&lt;/strong&gt;: 克隆我们的 &lt;code&gt;kfinops&lt;/code&gt; 项目或&lt;code&gt;go-clean-arch&lt;/code&gt;模板，亲手运行一下，感受分层的清晰。&lt;/li&gt;
-&lt;/ul&gt;&lt;/li&gt;
-&lt;li&gt;&lt;strong&gt;面向AI编程不是一句口号，而是一种新的工作范式。&lt;/strong&gt; 你的架构越清晰、约束越明确，AI就越能成为你的得力助手。&lt;/li&gt;
-&lt;/ul&gt;
-
-&lt;h4 id=&#34;p12-q-a&#34;&gt;&lt;strong&gt;P12: Q&amp;amp;A&lt;/strong&gt;&lt;/h4&gt;
-
-&lt;ul&gt;
-&lt;li&gt;&lt;strong&gt;谢谢大家！&lt;/strong&gt;&lt;/li&gt;
-&lt;li&gt;&lt;strong&gt;项目模板参考: &lt;a href=&#34;https://github.com/zhu327/go-clean-arch&#34;&gt;https://github.com/zhu327/go-clean-arch&lt;/a&gt;&lt;/strong&gt;&lt;/li&gt;
-&lt;li&gt;&lt;strong&gt;大家有什么问题吗？或者对我们团队未来的代码规范有什么建议？&lt;/strong&gt;&lt;/li&gt;
-&lt;/ul&gt;</description>
     </item>
     
   </channel>

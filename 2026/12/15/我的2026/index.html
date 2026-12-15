@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="zh-CN" lang="zh-CN">
+
+  <head>
+  <link href="http://gmpg.org/xfn/11" rel="profile">
+  <meta http-equiv="content-type" content="text/html; charset=utf-8">
+
+  
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+  <title>
+    
+      我的2026 &middot; 跬步
+    
+  </title>
+
+  
+  <link rel="stylesheet" href="https://zhu327.github.io/css/poole.css">
+  <link rel="stylesheet" href="https://zhu327.github.io/css/syntax.css">
+  <link rel="stylesheet" href="https://zhu327.github.io/css/lanyon.css">
+
+  
+  <link rel="apple-touch-icon-precomposed" sizes="144x144" href="https://zhu327.github.io/assets/apple-touch-icon-144-precomposed.png">
+  <link rel="shortcut icon" href="https://zhu327.github.io/assets/favicon.ico">
+
+  
+  <link rel="alternate" type="application/rss+xml" title="RSS" href="https://zhu327.github.io/feed.xml">
+</head>
+
+
+  <body class="theme-base-0d">
+
+    
+<input type="checkbox" class="sidebar-checkbox" id="sidebar-checkbox">
+
+
+<div class="sidebar" id="sidebar">
+  <div class="sidebar-item">
+    <p>My notes and thoughts.</p>
+  </div>
+
+  <nav class="sidebar-nav">
+    <a class="sidebar-nav-item " href="https://zhu327.github.io/">Home</a>
+    <a class="sidebar-nav-item " href="https://zhu327.github.io/post">Posts</a>
+    <a class="sidebar-nav-item " href="https://zhu327.github.io/tags">Tags</a>
+
+    
+        <a class="sidebar-nav-item " href="https://zhu327.github.io/about/">About</a>
+
+    <a class="sidebar-nav-item" href="https://github.com/zhu327" target="_blank">GitHub</a>
+  </nav>
+
+  <div class="sidebar-item">
+    <p>&copy; 2026. All rights reserved.</p>
+  </div>
+</div>
+
+
+    
+    <div class="wrap">
+      <div class="masthead">
+        <div class="container">
+          <h3 class="masthead-title">
+            <a href="https://zhu327.github.io/" title="Home">跬步</a>
+            <small>On Coding</small>
+          </h3>
+        </div>
+      </div>
+
+      <div class="container content">
+
+
+<div class="post">
+  <h1 class="post-title">我的2026</h1>
+  <span class="post-date">Dec 15 2026</span>
+  <p>2026年过得挺快，站在年底回头看，这一年算是把去年定下来的节奏彻底跑顺了。依然是在珠海金山办公早9晚6、周末回深圳的“双城生活”，下班后大把的独处时间没拿去纯躺平，而是全部喂给了代码、AI 和家里的折腾。</p>
+
+<p>如果说2025年是在新环境里站稳脚跟，那2026年就是全面爆发的一年：工作上从云资源治理一路做到 AIOps 闭环，业余时间用 Agent 把自己脑子里的想法一个个敲成了现实，连家里那块吃灰五年的 RK3399 硬件转码心结也一并解开了。</p>
+
+<p>照例，把这一年的工作、折腾和生活盘一盘。</p>
+
+<p></p>
+
+<h3 id="云资源治理-从-itam-的坑里爬出来-做到月省-70-万">云资源治理：从 itam 的坑里爬出来，做到月省 70 万</h3>
+
+<p>今年工作上最大的一条主线，是云资源治理平台的演进，产品名字也一路从 <code>itam</code>、<code>kfinops</code> 变到了现在的 <code>kcg</code>。</p>
+
+<p>最开始接手的是 <code>itam</code>。老版本 <code>itsm</code> 把工单审批和实际执行耦合在一起，已经没法维护了，所以拆了新的 <code>kitsm</code> 只管流程审批，<code>itam</code> 定位为底层的资源操作执行平台。但初期只做了证书管理，后来因为和武汉团队在分工上有分歧，项目一度停滞。其间我尝试在上面做阿里云主机的申请，去对接平台里旧的多云封装组件 <code>cloudservice</code>，结果踩了个大坑——账号管理设计不合理，配置诡异，多云抽象一塌糊涂，每天疲于在 <code>cloudservice</code> 和 <code>itam</code> 之间打补丁。加上云主机申请本身要拉区域、可用区、规格、镜像、磁盘、安全组、子网还要算价，对接起来维护成本极高，最后只能作罢。</p>
+
+<p>经历了一些人员变动后，我们启动了新系统 <code>kfinops</code>，初期的定位是成本运维和资源台账看板。刚起步就碰到两个绕不开的拦路虎：一是 <code>kcmdb</code> 里每种资源类型一张表，物理机、虚拟机、云主机的 CPU 和内存字段命名都不统一，没法直接拉 API 做聚合统计；二是 <code>kcmdb</code> 里的资源虽然挂了项目或部门，但没有面向用户的权限隔离，用户登录上来根本不知道自己能管哪些机器。</p>
+
+<p>针对这两个问题，我拍板做了两个设计：</p>
+
+<ol>
+<li>直接用 <code>monstach</code> 监听 MongoDB 的 change stream，把 <code>kcmdb</code> 的 20 多种模型实时同步到 <code>kfinops</code> 的一张 <code>resource</code> 表里，同步时顺手把字段清洗规范化。公司资源总量级在 10 万左右，单表查询分析完全扛得住。</li>
+<li>基于公司组织架构树整合项目和部门关系，搭了一棵简版的服务树，在树节点上绑定 Role，做成基于部门/项目节点的 RBAC。用户查列表前先算一遍可见的部门和项目 ID，直接拿这些 ID 过滤资源——这样用户不用手动走权限申请，进来就能看到自己分管的资产。</li>
+</ol>
+
+<p>台账、全局搜索和报表跑起来后，域名管理、内外网解析和绑定网关也接了进来，武汉团队也帮忙把 <code>itam</code> 的证书管理迁了过来。每月拿到资源中心的资产账单后，我们又建了一套统一的 <code>billing-resource</code> 模型，每月生成账单与资源的匹配快照，算是真正踏进了 FinOps 的门。</p>
+
+<p>真正的硬仗是重构资源申请。武汉团队之前基于 CloudPods 做了一版申请平台，稳定性不太行，流程也繁琐，老板不满意，要求在我们平台上重做云主机、对象存储和 CDN 的申请。吸取了之前对接 <code>cloudservice</code> 的教训，这次我直接放弃了旧组件，调研了一圈后选定 <strong>Terraform</strong> 作为底层创建引擎：业界标准插件全，运维同学可以自己维护模板、把各云厂的差异参数屏蔽在模板里，执行日志也能直接透出给运维排障。最终武汉团队负责账号、模板和通过 data source 同步基础网络镜像信息，我团队负责 <code>tfengine</code> 执行引擎、申请表单以及对接 <code>kitsm</code> 审批，一次就交付了 4 朵云的主机申请，研发效率比当年做 <code>itam</code> 不可同日而语。</p>
+
+<p>唯独费用测算和申请前的 dry-run 检查是 Terraform 干不了的。最后我们自己撸了一个极其轻量的 <code>cloudkit</code>：针对特定操作抽象出接口，各云厂 SDK 分别实现，通过分发者模式调用。靠着 <code>tfengine + cloudkit</code> 这套组合拳，后面武汉团队补齐了 CDN 和文件系统，我们补齐了对象存储，新资源类型上得飞快。</p>
+
+<p>随着操作能力越来越全，叫 <code>kfinops</code> 已经不合适了，干脆更名为 <code>kcg</code>（云资源管理）。下半年重心转到了数据归属和生命周期治理上：做数据巡检补全负责人与使用人，对接 OA 处理员工离职时的资源交接；对接监控数据拉出低利用率实例，在工作台上点对点推给负责人建议降配或回收；再加上未挂载 EIP 和磁盘的巡检督促回收。这套治理闭环跑通后，<strong>每月实打实降本超过 70 万</strong>。年底前我们又加上了云账单的每日异常波动预警，并在页面里接入了基于 <code>pi</code> 的 <code>kcg copilot</code>，把用户当前浏览的页面和资源上下文直接注入弹窗，查资源、做归因分析一句话就能搞定。目前 <code>kcg</code> 已经进入稳定维护期，算是一个圆满的阶段性句号。</p>
+
+<p><img alt="Image1" src="https://github.com/user-attachments/assets/aeb4869c-552c-4ebe-bc75-b34212f9a1eb" /></p>
+
+<h3 id="aiops-被下线-建-wiki-写-cli-最后把机器人跑通了">AIOps：被下线、建 Wiki、写 CLI，最后把机器人跑通了</h3>
+
+<p>今年另一条核心业务线是 AIOps，过程比做 <code>kcg</code> 还要曲折一点，但最后串成了一个完整的闭环。</p>
+
+<p>年初 OpenClaw 火得一塌糊涂，我也想抢个身位，参照它的模式写了 <code>clawops</code>，打算做一个对接公司 IM 的 SRE Agent，先接入了 <code>kcg</code> 的工具。结果不出意外，上线没多久就被隔壁组大佬以“bash 工具太不安全”为由勒令下线了。折腾没白费，我顺手把 <code>kcg</code> 那套工具打包成了 MCP 暴露给平台。</p>
+
+<p>紧接着老板拉了个 SRE AI 先锋组，我领了一个建 <strong>LLM Wiki</strong> 的活。把 SRE 沉淀的 300 多份文档转成 Markdown，再从 7000 多条人工工单里蒸馏出有效知识，按照 LLM Wiki 的方法论整理成主题页和索引页。原方法建议让 Agent 直接 <code>grep</code> 翻文件，但实测多轮工具调用实在太慢，于是我引入了 SQLite 全文检索并用 BM25 排序。为了防止原文关键词命中太高把主题页淹没，专门区分了主题页和原文两栏分别算分给到 Agent，还让 Agent 一次生成 2 条替代查询语句来提高召回率。很多人问为什么不上 RAG，其实全库整理完不到 500 个文档，文本量不大，引入向量化反而拖慢检索效率，后期调优还黑盒，BM25 加多路查询已经足够准了。最后这套 <code>sre wiki</code> 封装成 3 个工具，同样作为 MCP 暴露出去。</p>
+
+<p>有了知识和部分工具，下一步就是打通操作入口——<code>srecli</code>。因为我负责 SRE 的组织与用户平台，启动之初就顺手把整个平台的登录认证链改了：参考 OAuth 2.0 Device Authorization Grant 流程，CLI 生成设备码，Web 页验证后下发 2 小时有效的无状态 JWT 和 Refresh Token，推动各个平台中间件同时兼容 Cookie 和 Auth Token。我团队封装了 <code>kcg</code> 和 <code>kitsm</code> 的命令，我还在 <code>srecli</code> 里嵌了个 MCP Client，直接连上 SRE MCP 平台，一举给 CLI 扩展出了 30% 的现成命令。年中参考了开源的 <code>opensre</code> 和 <code>sreagent</code>，顺便把 <code>alert-triage</code>、<code>app-troubleshoot</code>、<code>root-cause-analysis</code>、<code>blameless-postmortem</code> 沉淀成 4 个诊断 SOP Skill 在团队内推广。</p>
+
+<p>到了改造旧 SRE 智能机器人的时候，前面所有的积累终于派上了用场。旧机器人一年多没迭代，老板希望用 Agent 拉一把回答质量。我把 <code>clawops</code> 的 inbox/outbox 架构搬过来，基于 <code>pi</code> durable 重写了 <code>srecopilot</code>：直接复用 <code>sre wiki</code> 的 3 个工具，从 <code>srecli</code> 里挑出 100 多个只读排查命令——高频的 14 个直接挂载，剩下的走 <code>tools_search</code> 渐进式披露，多步操作时让模型写 codemod 的 JS 代码一次性并发调用。更有意思的是我还写了一个每周跑一次的 Loop Skill，定期复盘会话记录和人工工单答复：通过人工答复反哺 Wiki，按调用频率动态调整直挂工具列表，根据报错日志优化工具描述。跑了一段时间后，<strong>人工工单创建比例从 10%+ 降到了 6%</strong>。老板看效果不错，已经拍板要把这套架构扩到 Web Agent 上，去替换之前另一个团队做的版本。</p>
+
+<p><img alt="Image2" src="https://github.com/user-attachments/assets/b1bfb5c9-e8f9-4f08-8d56-5a8f30101519" /></p>
+
+<h3 id="工具链革命-从-cursor-跳船到-pi-与-代码柔道">工具链革命：从 Cursor 跳船到 Pi，与“代码柔道”</h3>
+
+<p>如果说工作上的成果靠的是架构落地，那今年个人生产力的跃迁，完全归功于 AI 工具链的彻底重构。</p>
+
+<p>6 月底，我从 Cursor 彻底跳船到了 <strong>Pi</strong>。理由很简单：极度轻量、完全可编程。遇到各家模型 Tool Call 兼容性坑的时候，我直接把会话历史塞给 Pi，让 Agent 自己排查 Bug、自己改 TypeScript Extensions。</p>
+
+<p>翻了一下 6 到 9 月的本地统计数据：三个月跑了 <strong>1413 个会话、约 5.67 万条消息、61.9 亿 Token</strong>（其中 Cache 占了 93.5%）。靠着这么高强度的实战，我亲眼见证了国产模型从“拉”到“夯”的拐点：6 月还在摸索试错，7 到 8 月 GLM-5 和 DeepSeek 0813 出来直接改写局面，到了 8 月底火力全开，性价比把海外模型按在地上摩擦。</p>
+
+<p>下半年我还把 <strong>Loop Engineering</strong> 真正跑了起来：cron 每天早上 8 点准时触发，跑完巡检去读 <code>LOOP.md</code> 里的状态（In progress / Escalated / Lessons），自动切分支修复、跑 E2E 测试、提 MR、回写状态，全程无人值守，也不中途打断问人。</p>
+
+<p>与此同时，我的开发流反而在做减法。一开始玩 Agent 喜欢写又长又重的 Prompt 和复杂的 Skill 链条，后来发现都是负担，最后全砍成了 <strong>1 个 <code>AGENTS.md</code> + 4 个精简 Skill（<code>code-review-expert</code>、<code>grill-me</code>、<code>plan-execute</code>、<code>improve-codebase-architecture</code>）+ 2 个 Subagent（<code>code-reviewer</code>、<code>code-simplifier</code>）</strong>。我把这套理念叫“代码柔道”——<strong>能靠删除复杂度解决的问题，绝不堆抽象去掩盖。</strong></p>
+
+<p>这一年下来，我写代码的姿势也经历了三次蜕变：年初还是“每行都要人肉过目”，年中变成“我管方案、模型交叉 Review”，到了年底，基本上就是“我只定义需求和架构边界，实现和校验全交给 Agent”。</p>
+
+<h3 id="开源矩阵与学英语的闭环">开源矩阵与学英语的闭环</h3>
+
+<p>工作不加班加上思维方式切换，今年业余产出的密度高得有点吓人。不知不觉间，GitHub 上竟然拼出了一套「PaaS + 网关 + IaC」的个人矩阵：</p>
+
+<ul>
+<li><strong><code>firepaas</code></strong>：用 Firecracker + Nomad + K8s 式的 Reconcile 逻辑手搓了一个轻量 PaaS / AI Sandbox 基座。一个人 7 天肝完，算是彻底了却了当年离开鹅厂时留下的“PaaS 执念”。</li>
+<li><strong><code>pingsix</code> &amp; <code>pingsix-ingress-controller</code></strong>：基于 Cloudflare Pingora 用 Rust 写的 APISIX 子集网关。算是我十年网关经验的一次集中沉淀，在 AI 反复 Review 和边缘 Case 的疯狂爆破下，硬生生从去年的玩具拉到了生产可用度。</li>
+<li><strong><code>tfengine</code></strong>：工作里用到的 Terraform 执行引擎，开源版完全由 Agent 生成交付。</li>
+<li><strong><code>pi</code> 扩展集 &amp; <code>go-clean-arch</code></strong>：给 Pi 写了 <code>question</code>、<code>token-rate</code>、<code>todo</code>、带 SSRF 防护的 <code>web-fetch</code> 和气泡通知 <code>win-notify</code>；顺手开源了一套 Go DDD + Clean Architecture 模板，直接把那套精简的 <code>AGENTS.md</code> 架构宪章放了进去。</li>
+<li><strong>Cloudflare Workers 全家桶</strong>：写了 <code>lexideck</code>、<code>pocket-id-lite</code>、<code>linkding-workers</code>。说实话我根本不懂 TypeScript，全靠 Agent 翻译实现。在 AI 时代，<strong>代码翻译的边际成本已经趋近于零了</strong>。</li>
+</ul>
+
+<p>这其中我自己用得最爽的，是为学英语折腾出来的 <code>Lexideck</code> 闭环。</p>
+
+<p>起点很朴素：平时刷 RSS、看 Hacker News，加上 Twitter 上线翻译后，越来越想直接读一手英文，但每次生词查完就忘，缺的是一套顺手的记录和复习机制。于是我用浏览器插件 Yomitan 划词，自己用 Cloudflare Workers + D1 写了一个兼容 AnkiConnect 协议的服务端替代笨重的桌面端 Anki；前端做成一个叫 Lexideck 的 PWA，接入了 FSRS v5 间隔重复算法。UI 也是让 AI 照着 <code>awesome-design-md</code> 生成规范，从一开始白天看得很累的 Spotify 暗色风改成了 Lovable 浅色风，又调了几轮手机响应式。词典对比了牛津高阶、低阶、中阶和袖珍版，最后选了牛津中阶——高阶释义和例句太密，一张卡片密密麻麻看着就想关掉，认知负担太重。导出 <code>.apkg</code> 到「面包 Anki」时遇到报错，排查了一阵没搞定，想想这套系统已经满足了 90% 的需求，也就不再死磕了。</p>
+
+<p>现在每天的流程顺滑无比：看英文文章划词记录 → 通勤路上打开 PWA 复习 → 写代码等 Agent 输出时顺手在终端背词，闭环达成。</p>
+
+<h3 id="硬核折腾-300-块的-rk3399-终于跑通了硬件转码">硬核折腾：300 块的 RK3399 终于跑通了硬件转码</h3>
+
+<p>今年业余最硬核、最有成就感的事，是把家里那台服役了五年的 NAS 彻底榨干了。</p>
+
+<p>2021 年在闲鱼花 300 块收的 TN3399v3 广告机拆机板，板载原生 SATA 接口挂着一块 2T 机械盘，这么多年一直是我家的主力媒体服务器。但我心里一直有个结：Jellyfin 的硬件转码一直跑不通。去网上搜了一圈，清一色全是劝退帖——“RK3399 驱动太老，MPP 不支持编解一体，放弃吧”。</p>
+
+<p>今年不信邪，带着 AI 把这块硬骨头啃了一遍，发现问题根本不在底层驱动能力，而在用户态工具链缺适配：</p>
+
+<ol>
+<li>保留官方 4.4.213 BSP 内核（VPU、VEPU、RGA 驱动其实全都在）。</li>
+<li>老内核的 legacy RGA2 不认新版 <code>RGA_VERSION</code> 查询，也不支持异步 Fence，于是给 <code>ffmpeg-rockchip</code> 打补丁，强行切成 <code>RGA_BLIT_SYNC</code> 同步模式。</li>
+<li>老 RGA2 硬件处理 BGRA 透明字幕贴图时有 Bug，画面会大面积偏绿，索性做了一个务实的妥协：改造成「硬解 + 硬缩放 + 极低 CPU 损耗烧录字幕 + 硬编」的混合链路。</li>
+<li>写了个 <code>ffmpeg</code> wrapper 脚本，实时嗅探请求参数里有没有 <code>subtitles=</code> 滤镜，有就切混合模式，没有就纯硬到底。</li>
+</ol>
+
+<p>拿 <code>/proc/interrupts</code> 里 <code>rkvdec</code>、<code>vpu_service</code> 和 <code>rga</code> 的中断计数当“照妖镜”验明正身后，实测数据相当炸裂：<strong>4 路 1080p 并发硬转码，CPU 占用不到 30%；以前 4K HDR 10bit（45Mbps）片源 CPU 直接飙到 500%+ 卡成幻灯片，现在降到 29%~35%，秒开且拖拽跟手。</strong></p>
+
+<p>除此之外，NAS 的基础盘也升级了一波：部署了 Glance 面板，把所有自建服务的 API 整合到一个大屏上；用 <code>holyarrs</code> 替换掉了 Sonarr，电影电视剧的全自动追更彻底闭环；还让 Gemini 帮忙分析调优了家里的 OpenWrt 无线参数，Wi-Fi 体验肉眼可见地好了不少。</p>
+
+<p>当然也不是百发百中，中间我想折腾用开发板蓝牙连家里的腾讯听听音箱，再转成 AirPlay 输出。折腾了半天蓝牙能连上，但死活驱动不了音箱发声，大概率是底层蓝牙协议或驱动兼容性问题，试了一阵果断搁置。</p>
+
+<p>回头看，折腾硬件和做架构其实是一个道理：<strong>不脱离实际场景去追求技术纯粹性。</strong> 为了跑分去换块新板子不划算，让手里这台低功耗的老伙计继续安稳服务家里娱乐，在妥协中找到最优解，才是折腾的乐趣所在。</p>
+
+<h3 id="写作-生活与未来">写作、生活与未来</h3>
+
+<p>2026 年我一共写了 10 篇长文，从 AI 工程方法论（Harness、Loop Engineering、PaaS 执念）一直写到 RK3399 转码排障全记录。信息源依然是 RSS、Hacker News 和 Twitter，只是现在越来越习惯直接啃英文原文了。</p>
+
+<p>生活习惯上也有两个不错的小变化。一个是重新捡起了吃灰的 Kindle，本来只是想多看点书，意外收获是看书实在太催眠了——以前晚上睡前刷 YouTube、刷 B 站经常莫名其妙就熬到一两点，换成看 Kindle 后，作息竟然被硬生生拉了回来。另一个是开始做零器械的简单运动：靠墙静蹲、靠墙推撑、靠墙踮脚，随时随地都能来几组。强度不高，但贵在能坚持下来，身体能感觉到一点点实在的变化。</p>
+
+<p>关于未来，这一年家里也发生了一些潜移默化的变化，让我心里更加笃定一件事：长期珠海、深圳两地跑的状态不能拖太久，还是要尽快找机会回到深圳。</p>
+
+<p>2026 年技术浪潮翻涌得比以往任何一年都猛，很多工作流已经被 AI 彻底重塑了。但无论是带团队治理上亿资产、写几千行 Rust 网关，还是给五年前的老主板打补丁，核心其实都没变——看清本质，做减法，然后动手去解决具体的问题。</p>
+
+<p>再见，2026。2027，希望能早点结束双城奔波，继续保持热爱，继续写有意思的代码。</p>
+
+
+</div>
+
+
+
+<script src="https://utteranc.es/client.js"
+  repo="zhu327/zhu327.github.io"
+  issue-term="title"
+  theme="github-light"
+  crossorigin="anonymous"
+  async>
+</script>
+
+
+      </div>
+    </div>
+
+    <label for="sidebar-checkbox" class="sidebar-toggle"></label>
+
+  </body>
+</html>
+
